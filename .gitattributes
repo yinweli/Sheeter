@@ -1,1 +1,2 @@
-*.cs linguist-detectable=false
+* text=auto eol=lf
+*.xlsx binary
