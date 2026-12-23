@@ -55,8 +55,20 @@ func After(ctx context.Context, config *config.Config, stdout, stderr io.Writer)
 	return fmt.Errorf("無法執行 %s（%w）", name, err)
 }
 
+var errScript = errors.New("不支援 .bat 與 .cmd，請直接指定要執行的程式")
+
+// script 是否為批次檔; Windows 會把它交給命令列直譯器, 參數中的 > 與 & 等符號會有特殊意義
+func script(path string) bool {
+	ext := strings.ToLower(filepath.Ext(path))
+	return ext == ".bat" || ext == ".cmd"
+}
+
 // find 找出要執行的程式; 只寫名稱時從 PATH 尋找
 func find(name string) (path string, err error) {
+	if script(name) { // 先判斷, 各平台的訊息才會相同
+		return "", errScript
+	} // if
+
 	path, err = exec.LookPath(name)
 
 	if errors.Is(err, exec.ErrDot) { // Windows 會先找目前目錄, 所以改為逐一尋找 PATH 的目錄
@@ -81,9 +93,8 @@ func find(name string) (path string, err error) {
 		return "", fmt.Errorf("無法執行 %s（%w）", name, err)
 	} // if
 
-	// Windows 會把批次檔交給命令列直譯器, 參數中的 > 與 & 等符號會有特殊意義
-	if ext := strings.ToLower(filepath.Ext(path)); ext == ".bat" || ext == ".cmd" {
-		return "", errors.New("不支援 .bat 與 .cmd，請直接指定要執行的程式")
+	if script(path) { // 只寫名稱時, Windows 可能找到批次檔
+		return "", errScript
 	} // if
 
 	return path, nil
