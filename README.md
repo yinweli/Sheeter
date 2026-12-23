@@ -1,7 +1,203 @@
 # Sheeter
 
-Sheeter 是命令列工具，把 Excel 表格轉成 JSON 資料與讀取資料用的 Go 程式碼。
+Sheeter 把 Excel 表格轉成 JSON 資料，並產生讀取這些資料的 Go 程式碼。企劃用 Excel 改數值，填錯的內容在產生檔案時就會被找出來，不會等到遊戲執行時才發現。
 
-`dev` 是 v4 的開發分支。目前發布的版本與使用說明見 [`main` 分支](https://github.com/yinweli/Sheeter/tree/main)。
+例如 `Card.xlsx` 的內容是：
 
-v4 的規格見 [Design/總覽.md](Design/總覽.md)。
+| | A | B | C | D | E | F | G |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | 標籤 | | B | B | B | B | |
+| 2 | 型別 | int | string | int | int>Skill | int[]>Guest | |
+| 3 | 名稱 | ID | Name | Cost | SkillID | GuestID | |
+| 4 | 註解 | 編號 | 名稱 | 費用 | 技能 | 喜歡的顧客 | 企劃筆記 |
+| 5 | | 101 | 招牌定食 | 2 | 311 | 1, 2 | 開場就有 |
+
+Sheeter 會產生 `card.json`：
+
+```json
+{
+    "101": {
+        "ID": 101,
+        "Name": "招牌定食",
+        "Cost": 2,
+        "SkillID": 311,
+        "GuestID": [
+            1,
+            2
+        ]
+    }
+}
+```
+
+完整的範例在 [Example](Example)。執行 `sheeter build --config Example/sheeter.yaml` 可以產生檔案，或把 `sheeter.exe` 複製到 `Example/` 後雙擊。
+
+- [給企劃](#給企劃)：填表、產生檔案、處理錯誤
+- [給開發者](#給開發者)：安裝、設定、載入資料、CI
+
+## 給企劃
+
+### 產生檔案
+
+1. 在遊戲專案中找到 `sheeter.exe`，雙擊開啟。它要和 `sheeter.yaml` 放在同一個目錄，找不到時請詢問開發者。
+2. 視窗會一直開著。每次在 Excel 存檔，Sheeter 就會自動檢查並更新檔案。
+3. 看到綠色的 `✓` 表示成功，看到紅色的 `✗` 表示有內容要修正。
+4. 用完後按 Ctrl+C，或直接關閉視窗。
+
+### 填表
+
+前 4 列是表頭，第 5 列起是資料：
+
+| 列 | 內容 | 說明 |
+| --- | --- | --- |
+| 1 | 標籤 | 決定這一欄要不要輸出，由開發者決定用哪些字母 |
+| 2 | 型別 | 這一欄可以填什麼內容 |
+| 3 | 名稱 | 程式使用的英文名稱 |
+| 4 | 註解 | 給人看的說明 |
+
+- A 欄決定一筆資料要不要輸出。空白表示輸出，還沒完成的資料填 `ignore`。
+- B 欄是編號，不可空白、重複或填 0。
+- 沒有標籤的欄位不會輸出，也不會檢查，可以用來寫筆記。
+- 資料中間不可有空白列。空白列之後還有內容時是錯誤，筆記請寫在沒有標籤的欄位。
+- 檔名或工作表名稱以 `_` 開頭時會略過，可以用來試算或放草稿。
+
+常用的型別：
+
+| 型別 | 內容 | 範例 |
+| --- | --- | --- |
+| `int` | 整數 | `15` |
+| `float` | 可以有小數的數字 | `0.75` |
+| `bool` | 是或否 | `true`、`false` |
+| `string` | 文字 | `招牌定食` |
+| `int[]` | 多個整數，以半形逗號分隔 | `101, 102` |
+| `int>Skill` | `Skill` 表格中的編號，0 或空白表示沒有 | `311` |
+
+所有型別與完整的規則見[表格規則](Design/1.0.表格規則.md)。
+
+### 看到錯誤時
+
+```text
+✗ 21:15:08  2 個錯誤，輸出仍是上一次成功的內容
+
+  gamedata/Card.xlsx › Card › E5   SkillID
+    找不到「999」，表格 Skill 沒有這個索引
+
+  gamedata/Guest.xlsx › Guest › D6   Patience
+    「三」不是整數
+```
+
+每個錯誤的第一行是位置，依序是檔案、工作表、儲存格與欄位名稱，第二行是原因。修正後存檔，Sheeter 會自動重新檢查。有錯誤時不會更新任何檔案，遊戲仍使用上一次成功的內容。
+
+| 訊息 | 處理方式 |
+| --- | --- |
+| 請把儲存格改成文字格式再重新輸入 | Excel 自動改了輸入的內容，例如把 `1/2` 變成日期。把儲存格的格式改成「文字」，再輸入一次 |
+| 找不到「999」，表格 Skill 沒有這個索引 | 編號打錯，或是那筆資料還標著 `ignore` |
+| 前面有空白列，這裡以後的資料不會輸出 | 刪除中間的空白列 |
+| 不可使用合併儲存格 | 取消合併，並在每一格填入內容 |
+| 後續檢查失敗 | 檔案已經更新，但是遊戲專案自己的檢查沒有通過。依畫面上的訊息修正 |
+
+## 給開發者
+
+### 安裝
+
+從 [Releases](https://github.com/yinweli/Sheeter/releases) 下載 Windows、Linux 或 macOS 的執行檔，或用 Go 安裝：
+
+```sh
+go install github.com/yinweli/Sheeter/v4/Source/cmd/sheeter@latest
+```
+
+企劃要雙擊使用時，把 `sheeter.exe` 和設定檔放在同一個目錄。
+
+從 v3 升級時，請先看 [CHANGELOG](CHANGELOG.md) 的升級方式。
+
+### 設定檔
+
+在遊戲專案中建立 `sheeter.yaml`：
+
+```yaml
+source:           # 要讀取的 Excel 檔案或目錄
+  - gamedata
+tag: B            # 要輸出的標籤
+code: sheet       # Go 程式碼的輸出目錄，不需要程式碼時省略
+data: sheetdata   # JSON 的輸出目錄
+```
+
+- 路徑以設定檔所在的目錄為準，`/` 與 `\` 在各平台都能使用。
+- 標籤的每個字母各自獨立，欄位有任一個相同的字母就會輸出。例如 `tag: BS` 會輸出標籤是 `B`、`S` 或 `BC` 的欄位。
+- 輸出目錄由 Sheeter 管理。表格刪除後，它之前產生的檔案也會刪除。清單記錄在目錄中的 `.sheeter`，請一起提交到 Git。
+
+加上 `after`，可以在成功後執行遊戲專案自己的檢查。清單的第一項是程式，其餘是參數：
+
+```yaml
+after: [roditool, sheet, --data, sheetdata]
+```
+
+`after` 會執行設定檔指定的程式，只應在信任的專案使用。
+
+### 命令
+
+| 命令 | 作用 |
+| --- | --- |
+| `sheeter build` | 檢查表格並產生檔案 |
+| `sheeter check` | 檢查表格，並確認產生的檔案是最新的，不寫入檔案 |
+| `sheeter watch` | 監看表格，每次存檔後自動產生檔案。雙擊 `sheeter.exe` 時執行這個命令 |
+| `sheeter version` | 顯示版本 |
+
+設定檔不在目前的目錄時用 `--config` 指定路徑，`--tag` 可以取代設定檔的標籤。執行 `sheeter build --help` 可以查看說明。
+
+有任何錯誤時，結束碼是 1，而且不更新檔案。只有 `after` 失敗時，檔案已經更新。完整的規則見[命令與設定](Design/1.1.命令與設定.md)。
+
+### 載入資料
+
+```go
+data, err := sheeter.Load(os.DirFS("sheetdata"))
+
+if err != nil {
+    return err
+}
+
+card := data.Card.Get(101)              // 沒有這個編號時是 nil
+skill := data.Skill.Get(card.SkillID)   // 取得引用的資料
+fmt.Println(card.Name, skill.Name)
+
+for _, id := range data.Guest.Keys() {  // 編號由小到大
+    fmt.Println(data.Guest.Get(id).Name)
+}
+```
+
+- 產生的程式碼只使用標準函式庫，套件名稱是 `sheeter`。
+- `Load` 的參數是 `fs.FS`，所以也能使用 `embed.FS`。
+- JSON 與程式碼不是同一次產生的，造成欄位不同時，`Load` 會回傳錯誤。
+
+產生的內容見[輸出](Design/1.2.輸出.md)。
+
+### GitHub Actions
+
+`sheeter check` 會擋下填錯的表格，以及改了表格卻沒有重新產生檔案的情況。錯誤也會顯示在該次執行的摘要頁。
+
+```yaml
+name: sheet
+
+on:
+  pull_request:
+
+jobs:
+  sheet:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+      - run: go install github.com/yinweli/Sheeter/v4/Source/cmd/sheeter@v4.0.0
+      - run: sheeter check
+```
+
+指定版本可以避免新版本改變結果。
+
+## 維護 Sheeter
+
+行為的規格見[設計文件](Design/總覽.md)，工作規則見 [CLAUDE.md](CLAUDE.md)。
+
+## 授權
+
+[MIT](LICENSE)

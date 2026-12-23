@@ -1,0 +1,8 @@
+rule: 1.0.表格規則#名稱
+exit: 1
+stdout: ""
+stderr: |
+  ✗ 1 個錯誤
+
+    gamedata/Card.xlsx › Card › D3   Cost
+      名稱「Cost」與 C 欄重複

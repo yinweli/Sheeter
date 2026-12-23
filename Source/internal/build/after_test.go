@@ -75,7 +75,7 @@ func TestAfterPath(t *testing.T) {
 // TestAfterScript 測試不執行批次檔, 因為 Windows 會交給命令列直譯器, 參數中的符號有特殊意義
 func TestAfterScript(t *testing.T) {
 	directory := t.TempDir()
-	require.NoError(t, os.WriteFile(filepath.Join(directory, "check.cmd"), []byte("@exit /b 0\r\n"), 0o700))
+	require.NoError(t, os.WriteFile(filepath.Join(directory, "check.cmd"), []byte("@exit /b 0\r\n"), 0o600)) // 沒有執行權限時, 各平台的訊息也要相同
 	err := After(t.Context(), &config.Config{Directory: directory, After: []string{"./check.cmd", "HP>0"}}, io.Discard, io.Discard)
 	require.EqualError(t, err, "不支援 .bat 與 .cmd，請直接指定要執行的程式")
 	require.NoFileExists(t, filepath.Join(directory, "0"))

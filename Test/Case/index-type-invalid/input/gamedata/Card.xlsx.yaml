@@ -1,0 +1,6 @@
+- sheet: Card
+  row:
+    - ["", "", B]
+    - ["", float, string]
+    - ["", ID, Name]
+    - ["", 編號, 名稱]

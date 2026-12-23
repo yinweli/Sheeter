@@ -1,0 +1,8 @@
+rule: 1.0.表格規則#儲存格
+exit: 1
+stdout: ""
+stderr: |
+  ✗ 1 個錯誤
+
+    gamedata/Card.xlsx › Card › C5   Name
+      不可使用合併儲存格

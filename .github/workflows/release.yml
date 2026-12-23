@@ -1,0 +1,39 @@
+name: release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    uses: ./.github/workflows/check.yml
+
+  release:
+    needs: check
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0 # 執行檔的版本取自標籤
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - name: 確認版本
+        run: |
+          python3 Tool/release.py note "$VERSION" > "$RUNNER_TEMP/note.md"
+          go build -o "$RUNNER_TEMP/sheeter" ./Source/cmd/sheeter
+          test "$("$RUNNER_TEMP/sheeter" version)" = "sheeter $VERSION"
+      - name: 編譯與打包
+        run: python3 Tool/package.py "$RUNNER_TEMP/release"
+      - name: 建立 Release
+        run: gh release create "$VERSION" --verify-tag --title "$VERSION" --notes-file "$RUNNER_TEMP/note.md" "$RUNNER_TEMP"/release/*
+        env:
+          GH_TOKEN: ${{ github.token }}

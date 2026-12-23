@@ -1,0 +1,7 @@
+- sheet: Card
+  row:
+    - ["", 亂填, B, S, CB, C, b, ""]
+    - ["", int, int, int, int, int, int, 亂填]
+    - ["", ID, Cost, Gain, Rank, Icon, Memo, 企劃的筆記]
+    - ["", 編號, 費用, 收入, 階級, 圖示, 備註, ""]
+    - ["", 1, 2, 3, 4, 不檢查, 不檢查, 不檢查]

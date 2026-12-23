@@ -1,0 +1,8 @@
+rule: 1.0.表格規則#標籤
+exit: 1
+stdout: ""
+stderr: |
+  ✗ 1 個錯誤
+
+    gamedata/Card.xlsx › Card › D2   Cost
+      不認得型別「整數」

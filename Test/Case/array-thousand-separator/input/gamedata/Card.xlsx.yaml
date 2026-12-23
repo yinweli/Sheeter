@@ -1,0 +1,7 @@
+- sheet: Card
+  row:
+    - ["", "", B]
+    - ["", int, "int[]"]
+    - ["", ID, SkillID]
+    - ["", 編號, 內容]
+    - ["", 1, {value: 101102, format: "#,##0"}]

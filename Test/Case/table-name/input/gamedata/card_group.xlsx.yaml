@@ -1,0 +1,7 @@
+- sheet: drop_rate
+  row:
+    - ["", "", B]
+    - ["", int, string]
+    - ["", ID, Name]
+    - ["", 編號, 名稱]
+    - ["", 1, 招牌定食]

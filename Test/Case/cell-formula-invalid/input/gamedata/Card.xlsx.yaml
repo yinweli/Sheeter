@@ -1,0 +1,8 @@
+- sheet: Card
+  row:
+    - ["", "", B]
+    - ["", int, int]
+    - ["", ID, Cost]
+    - ["", 編號, 內容]
+    - ["", 1, {formula: "VLOOKUP(1,A1:B2,2)", error: "#N/A"}]
+    - ["", 2, {formula: "1+2"}]

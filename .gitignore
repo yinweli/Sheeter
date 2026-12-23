@@ -5,3 +5,4 @@
 /support/
 .idea/
 .claude/
+__pycache__/

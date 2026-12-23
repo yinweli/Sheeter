@@ -1,0 +1,8 @@
+rule: 1.0.表格規則#型別
+exit: 1
+stdout: ""
+stderr: |
+  ✗ 1 個錯誤
+
+    gamedata/Card.xlsx › Card › C5   SkillID
+      Excel 已把內容變成數值「101102」，請把儲存格改成文字格式再重新輸入

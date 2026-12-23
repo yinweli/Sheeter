@@ -1,0 +1,12 @@
+# 要讀取的 Excel 檔案或目錄
+source:
+  - gamedata
+
+# 要輸出的標籤
+tag: B
+
+# Go 程式碼的輸出目錄，不需要程式碼時可以刪除這一行
+code: sheet
+
+# JSON 的輸出目錄
+data: sheetdata

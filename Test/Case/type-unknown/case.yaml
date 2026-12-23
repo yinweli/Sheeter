@@ -1,0 +1,17 @@
+rule: 1.0.表格規則#型別
+exit: 1
+stdout: ""
+stderr: |
+  ✗ 4 個錯誤
+
+    gamedata/Card.xlsx › Card › C2   A
+      不認得型別「Int」
+
+    gamedata/Card.xlsx › Card › D2   B
+      不認得型別「[]int」
+
+    gamedata/Card.xlsx › Card › E2   C
+      不認得型別「text」
+
+    gamedata/Card.xlsx › Card › F2   D
+      型別不可空白

@@ -1,0 +1,20 @@
+rule: 1.1.命令與設定#結束碼
+command: [build, --tags, B]
+exit: 1
+stdout: ""
+stderr: |
+  不認得的旗標「--tags」
+
+  檢查表格並產生檔案，有任何錯誤時不更新檔案
+
+  用法：
+    sheeter build [旗標]
+
+  旗標：
+    --config <路徑>   設定檔的路徑，省略時使用目前目錄的 sheeter.yaml
+    --tag <標籤>      取代設定檔的標籤
+    --help            顯示這份說明
+
+  範例：
+    sheeter build
+    sheeter build --config game/sheeter.yaml --tag BS

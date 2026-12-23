@@ -1,0 +1,17 @@
+{
+    "1": {
+        "ID": 1,
+        "Bool": false,
+        "Int": 0,
+        "Long": 0,
+        "Float": 0,
+        "Double": 0,
+        "String": "",
+        "BoolList": [],
+        "IntList": [],
+        "LongList": [],
+        "FloatList": [],
+        "DoubleList": [],
+        "StringList": []
+    }
+}

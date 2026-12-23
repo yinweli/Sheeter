@@ -1,0 +1,10 @@
+rule: 1.1.命令與設定#後續檢查
+exit: 1
+stdout: |
+  ✓ 1 張表格，1 筆資料，更新 2 個檔案（0.00 秒）
+
+    sheetdata/.sheeter
+    sheetdata/skill.json
+stderr: |2
+
+  ✗ 後續檢查失敗，檔案已經更新（不支援 .bat 與 .cmd，請直接指定要執行的程式）

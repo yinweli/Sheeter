@@ -1,0 +1,8 @@
+rule: 1.2.輸出#清理
+exit: 1
+stdout: ""
+stderr: |
+  ✗ 1 個錯誤
+
+    sheetdata
+      .sheeter 只能包含檔名，但是有「../gamedata/Card.xlsx」

@@ -1,0 +1,11 @@
+rule: 1.0.表格規則#表格名稱
+exit: 1
+stdout: ""
+stderr: |
+  ✗ 2 個錯誤
+
+    gamedata/Card.xlsx › data
+      表格名稱 CardData 與 gamedata/CardData.xlsx › CardData 重複
+
+    gamedata/CardData.xlsx › CardData
+      表格名稱 CardData 與 gamedata/Card.xlsx › data 重複

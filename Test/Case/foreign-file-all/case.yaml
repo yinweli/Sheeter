@@ -1,0 +1,11 @@
+rule: 1.2.輸出#清理
+exit: 1
+stdout: ""
+stderr: |
+  ✗ 2 個錯誤
+
+    sheetdata
+      guest.json 已經存在，而且不是 Sheeter 產生的，請先移走
+
+    sheetdata
+      skill.json 已經存在，而且不是 Sheeter 產生的，請先移走

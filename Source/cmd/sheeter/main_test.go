@@ -121,6 +121,16 @@ func TestAfter(t *testing.T) {
 	code, _, stderr = call("check", "fail")
 	require.Equal(t, 1, code)
 	require.Equal(t, "\n✗ 後續檢查失敗（結束碼 3）\n", stderr)
+
+	// 自己的工作沒有成功時, 不執行後續檢查
+	require.NoError(t, os.Remove(filepath.Join(root, "sheetdata", "skill.json")))
+	code, stdout, _ = call("check", "ok")
+	require.Equal(t, 1, code)
+	require.NotContains(t, stdout, "檢查技能")
+	require.NoError(t, os.WriteFile(filepath.Join(root, "Card.xlsx"), nil, 0o600))
+	code, stdout, _ = call("build", "ok")
+	require.Equal(t, 1, code)
+	require.NotContains(t, stdout, "檢查技能")
 }
 
 // TestAfterCancel 測試使用者以 Ctrl+C 結束監看時, 後續檢查也跟著結束, 而且不顯示失敗

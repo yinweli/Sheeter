@@ -1,0 +1,8 @@
+rule: 1.0.表格規則#資料列
+exit: 1
+stdout: ""
+stderr: |
+  ✗ 1 個錯誤
+
+    gamedata/Card.xlsx › Card › B7   ID
+      前面有空白列，這裡以後的資料不會輸出

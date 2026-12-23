@@ -1,0 +1,17 @@
+rule: 1.0.表格規則#表格名稱
+exit: 1
+stdout: ""
+stderr: |
+  ✗ 4 個錯誤
+
+    gamedata/1Card.xlsx
+      檔名只能使用英文字母、數字與底線，並以英文字母開頭
+
+    gamedata/Skill.xlsx › my data
+      工作表名稱只能使用英文字母、數字與底線
+
+    gamedata/Skill.xlsx › 技能
+      工作表名稱只能使用英文字母、數字與底線
+
+    gamedata/卡牌.xlsx
+      檔名只能使用英文字母、數字與底線，並以英文字母開頭

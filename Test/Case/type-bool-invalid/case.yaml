@@ -1,0 +1,14 @@
+rule: 1.0.表格規則#型別
+exit: 1
+stdout: ""
+stderr: |
+  ✗ 3 個錯誤
+
+    gamedata/Card.xlsx › Card › C5   Open
+      「是」不是布林值，請填 true 或 false
+
+    gamedata/Card.xlsx › Card › C6   Open
+      「2」不是布林值，請填 true 或 false
+
+    gamedata/Card.xlsx › Card › C7   Open
+      「yes」不是布林值，請填 true 或 false
