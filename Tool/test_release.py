@@ -15,7 +15,7 @@ from unittest import mock
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
 import release  # noqa: E402
 
-CHANGELOG = "# CHANGELOG\n\n## 未發布\n\n## v4.1.0（2027-01-05）\n\n### 新增\n\n- 新功能\n\n## v4.0.0（2026-12-23）\n\n- 重製\n"
+CHANGELOG = "# CHANGELOG\n\n## 未發布\n\n## v4.1.0（2027-01-05）\n\n### 新增\n\n- 新功能\n\n## v4.0.0（2026-12-23）\n\n- 重製\n\n## [3.0.11] - 2026-04-15\n\n### Added\n\n- 舊版的記錄\n"
 
 
 def git(*argument: str, cwd: pathlib.Path | None = None) -> str:
