@@ -1,0 +1,52 @@
+# 載入失敗的情況, 見 Design/1.2.輸出「載入失敗的情況」
+#
+# 每個案例把 base 的 old 換成 new, 或以 content 取代整個檔案, 都要載入失敗, 而且錯誤包含檔名與 expected
+base: '{"1": {"ID": 1, "Count": 2, "Big": 3, "Rate": 0.5, "Far": 0.25, "Flag": true, "Text": "a", "List": [1]}}'
+case:
+  - {name: 缺少檔案, missing: true}
+  - {name: 空的檔案, content: ""}
+  - {name: 只有空白, content: "  \n"}
+  - {name: 內容不完整, old: "]}}", new: "]}"}
+  - {name: 內容在字串中間結束, old: '"a", "List": [1]}}', new: '"a'}
+  - {name: 結尾有多餘的物件, old: "]}}", new: "]}}{}"}
+  - {name: 結尾有多餘的文字, old: "]}}", new: "]}} abc"}
+  - {name: Git 的衝突標記, content: "<<<<<<< HEAD\n{}\n"}
+  - {name: 最外層是陣列, content: "[]"}
+  - {name: 最外層是 null, content: "null"}
+  - {name: 最外層是數值, content: "5"}
+  - {name: 一筆資料是 null, content: '{"1": null}'}
+  - {name: 一筆資料是陣列, content: '{"1": []}'}
+  - {name: 一筆資料是數值, content: '{"1": 5}'}
+  - {name: 索引不是整數, old: '{"1"', new: '{"a"'}
+  - {name: 索引超出範圍, old: '{"1"', new: '{"2147483648"'}
+  - {name: 整數是文字, old: '"Count": 2', new: '"Count": "2"'}
+  - {name: 整數有小數, old: '"Count": 2', new: '"Count": 2.5'}
+  - {name: 整數是布林, old: '"Count": 2', new: '"Count": true'}
+  - {name: 整數是 null, old: '"Count": 2', new: '"Count": null'}
+  - {name: 整數超出範圍, old: '"Count": 2', new: '"Count": 2147483648'}
+  - {name: 長整數是文字, old: '"Big": 3', new: '"Big": "3"'}
+  - {name: 長整數是 null, old: '"Big": 3', new: '"Big": null'}
+  - {name: 長整數超出範圍, old: '"Big": 3', new: '"Big": 9223372036854775808'}
+  - {name: 單精度是文字, old: '"Rate": 0.5', new: '"Rate": "0.5"'}
+  - {name: 單精度是 null, old: '"Rate": 0.5', new: '"Rate": null'}
+  - {name: 單精度超出範圍, old: '"Rate": 0.5', new: '"Rate": 1e39'}
+  - {name: 雙精度是文字, old: '"Far": 0.25', new: '"Far": "0.25"'}
+  - {name: 雙精度是 null, old: '"Far": 0.25', new: '"Far": null'}
+  - {name: 雙精度超出範圍, old: '"Far": 0.25', new: '"Far": 1e309'}
+  - {name: 布林是數值, old: "true", new: "1"}
+  - {name: 布林是文字, old: "true", new: '"true"'}
+  - {name: 布林是 null, old: "true", new: "null"}
+  - {name: 文字是數值, old: '"a"', new: "5"}
+  - {name: 文字是布林, old: '"a"', new: "true"}
+  - {name: 文字是物件, old: '"a"', new: "{}"}
+  - {name: 文字是 null, old: '"a"', new: "null"}
+  - {name: 陣列是數值, old: "[1]", new: "1"}
+  - {name: 陣列是物件, old: "[1]", new: "{}"}
+  - {name: 陣列是 null, old: "[1]", new: "null"}
+  - {name: 陣列的元素是文字, old: "[1]", new: '["1"]'}
+  - {name: 多出欄位, old: '"Count": 2', new: '"Count": 2, "Cost": 1', expected: Cost}
+  - {name: 缺少欄位, old: '"Count": 2, ', new: "", expected: Count}
+  - name: 第二筆資料缺少欄位
+    content: '{"1": {"ID": 1, "Count": 2, "Big": 3, "Rate": 0.5, "Far": 0.25, "Flag": true, "Text": "a", "List": [1]}, "2": {"ID": 2, "Big": 3, "Rate": 0.5, "Far": 0.25, "Flag": true, "Text": "a", "List": [1]}}'
+    expected: Count
+  - {name: 欄位的大小寫不同, old: '"Count"', new: '"count"', expected: ount}

@@ -1,0 +1,8 @@
+rule: 1.0.表格規則#表格輸出到哪一組
+exit: 1
+stdout: ""
+stderr: |
+  ✗ 1 個錯誤
+
+    gamedata/Drop.xlsx › Drop › B1   ID
+      所有欄位都沒有標籤，無法決定輸出到哪一組

@@ -12,7 +12,7 @@ import (
 	"github.com/yinweli/Sheeter/v4/Source/internal/build"
 )
 
-const usage = `Sheeter 把 Excel 表格轉成 JSON 資料與 Go 程式碼
+const usage = `Sheeter 把 Excel 表格轉成 JSON 資料，並產生 Go 與 C# 的讀取程式碼
 
 用法：
   sheeter <命令> [旗標]
@@ -30,7 +30,7 @@ const usage = `Sheeter 把 Excel 表格轉成 JSON 資料與 Go 程式碼
 const usageFlag = `
 旗標：
   --config <路徑>   設定檔的路徑，省略時使用目前目錄的 sheeter.yaml
-  --tag <標籤>      取代設定檔的標籤
+  --tag <標籤>      取代設定檔的標籤，設定檔有兩組以上的輸出時不可使用
   --help            顯示這份說明
 `
 

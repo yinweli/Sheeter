@@ -24,7 +24,7 @@ func Load(file fs.FS) (result *Sheeter, err error) {
 	result = &Sheeter{}
 {{- range .}}
 
-	if result.{{.Name}}.Data, err = load[{{(index .Column 0).Type.Go}}, {{.Name}}](file, "{{file .Name}}.json"{{range .Column}}, "{{.Name}}"{{end}}); err != nil {
+	if result.{{.Name}}.Data, err = load[{{kind (index .Column 0).Type}}, {{.Name}}](file, "{{file .Name}}.json"{{range .Column}}, "{{.Name}}"{{end}}); err != nil {
 		return nil, err
 	}
 {{- end}}

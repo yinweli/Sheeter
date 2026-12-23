@@ -1,0 +1,3 @@
+source: [gamedata]
+output:
+  - {tag: S, data: server}

@@ -1,0 +1,11 @@
+rule: 1.3.CSharp程式碼#名稱的限制
+exit: 1
+stdout: ""
+stderr: |
+  ✗ 2 個錯誤
+
+    gamedata/Card.xlsx › Card › C3   Card
+      輸出 C# 時，欄位不可與表格同名「Card」
+
+    gamedata/File_Name.xlsx › File_Name
+      輸出 C# 時，表格不可命名為 FileName

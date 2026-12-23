@@ -8,6 +8,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/yinweli/Sheeter/v4/Source/internal/config"
+	"github.com/yinweli/Sheeter/v4/Source/internal/render"
 	"github.com/yinweli/Sheeter/v4/Source/internal/report"
 	"github.com/yinweli/Sheeter/v4/Test/workbook"
 )
@@ -174,4 +176,71 @@ func TestRunPartial(t *testing.T) {
 	require.Empty(t, result.Issue)
 	require.False(t, result.Blocked)
 	require.False(t, result.Partial)
+}
+
+// TestRunMany 測試多組輸出
+func TestRunMany(t *testing.T) {
+	many := "source: [gamedata]\noutput:\n  - {tag: S, data: server/data, go: server/code}\n  - {tag: C, data: client/data, csharp: client/code}\n"
+	sheet := func(name string, tag ...any) workbook.Sheet {
+		return workbook.Sheet{Name: name, Row: [][]any{append([]any{nil}, tag...), {nil, "int", "int", "string"}, {nil, "ID", "Cost", "Icon"}, {nil}, {nil, 1, 5, "a"}, {nil, 2, 6, "b"}}}
+	}
+	root := project(t, many, map[string][]workbook.Sheet{
+		"Card":  {sheet("Card", nil, "S", "C")},
+		"Drop":  {sheet("Drop", "S", nil, nil)},
+		"Draft": {sheet("Draft", nil, "X", nil)},
+	})
+	option := Option{Config: filepath.Join(root, "sheeter.yaml")}
+	result := Run(option, true)
+	require.Empty(t, result.Issue)
+	require.Equal(t, 2, result.Table) // 輸出到兩組的只算一次, 沒有輸出的不算
+	require.Equal(t, 4, result.Record)
+	require.Len(t, result.Change, 4)
+	require.Equal(t, []string{".sheeter", "card.go", "drop.go", "sheeter.go"}, result.Change[0].Write)
+	require.Equal(t, []string{".sheeter", "card.json", "drop.json"}, result.Change[1].Write)
+	require.Equal(t, []string{".sheeter", "Card.cs", "Sheeter.cs"}, result.Change[2].Write)
+	require.Equal(t, []string{".sheeter", "card.json"}, result.Change[3].Write)
+	data, err := os.ReadFile(filepath.Join(root, "client", "data", "card.json"))
+	require.NoError(t, err)
+	require.NotContains(t, string(data), "Cost")
+
+	root = project(t, many, map[string][]workbook.Sheet{"Card": {sheet("Card", "C", "S", nil)}})
+	result = Run(Option{Config: filepath.Join(root, "sheeter.yaml")}, true)
+	require.Equal(t, []report.Issue{{File: "sheeter.yaml", Row: 4, Message: "第 2 組輸出（標籤「C」）：所有表格都沒有欄位符合標籤「C」"}}, result.Issue)
+	require.NoDirExists(t, filepath.Join(root, "server"))
+}
+
+// TestRunLanguage 測試語言的名稱限制只檢查輸出該語言的組別, 並與其他錯誤一起回報
+func TestRunLanguage(t *testing.T) {
+	many := "source: [gamedata]\noutput:\n  - {tag: S, data: server/data, go: server/code}\n  - {tag: C, data: client/data, csharp: client/code}\n"
+	sheet := func(tag string) map[string][]workbook.Sheet {
+		return map[string][]workbook.Sheet{"Skill": {{Name: "Skill", Row: [][]any{{nil, nil, tag, "SC"}, {nil, "int", "int", "int"}, {nil, "ID", "skill", "Cost"}, {nil}, {nil, 1, 5, "三"}}}}}
+	}
+	cost := report.Issue{File: "gamedata/Skill.xlsx", Sheet: "Skill", Row: 5, Column: 4, Field: "Cost", Message: "「三」不是整數"}
+	result := Run(Option{Config: filepath.Join(project(t, many, sheet("S")), "sheeter.yaml")}, true)
+	require.Equal(t, []report.Issue{cost}, result.Issue)
+	result = Run(Option{Config: filepath.Join(project(t, many, sheet("C")), "sheeter.yaml")}, true)
+	require.Equal(t, []report.Issue{
+		{File: "gamedata/Skill.xlsx", Sheet: "Skill", Row: 3, Column: 3, Field: "Skill", Message: "輸出 C# 時，欄位不可與表格同名「Skill」"},
+		cost,
+	}, result.Issue)
+}
+
+// TestRunLanguageName 測試表格與欄位的名稱都有錯時, 不會因為都是空字串而回報同名
+func TestRunLanguageName(t *testing.T) {
+	root := project(t, "source: [gamedata]\ntag: B\ndata: data\ncsharp: code\n", map[string][]workbook.Sheet{
+		"技能": {{Name: "Skill", Row: [][]any{{nil, nil, "B"}, {nil, "int", "int"}, {nil, "ID", "費用"}}}},
+	})
+	result := Run(Option{Config: filepath.Join(root, "sheeter.yaml")}, true)
+	require.Equal(t, []report.Issue{
+		{File: "gamedata/技能.xlsx", Message: "檔名只能使用英文字母、數字與底線，並以英文字母開頭"},
+		{File: "gamedata/技能.xlsx", Sheet: "Skill", Row: 3, Column: 3, Message: "名稱「費用」只能使用英文字母、數字與底線，並以英文字母開頭"},
+	}, result.Issue)
+}
+
+// TestLanguage 確認設定檔的每種語言都能產生程式碼
+func TestLanguage(t *testing.T) {
+	for _, itor := range config.Language {
+		require.NotNil(t, render.Find(itor).Render, itor)
+		require.NotNil(t, render.Find(itor).Check, itor)
+	} // for
 }

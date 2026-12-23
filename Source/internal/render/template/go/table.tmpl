@@ -6,11 +6,11 @@ import (
 	"maps"
 	"slices"
 )
-{{$key := (index .Column 0).Type.Go}}
+{{$key := kind (index .Column 0).Type}}
 // {{.Name}} 是 {{source .}} 的一筆資料
 type {{.Name}} struct {
 {{- range .Column}}
-	{{.Name}} {{.Type.Go}}{{with comment .Note}} // {{.}}{{end}}
+	{{.Name}} {{kind .Type}}{{with comment .Note}} // {{.}}{{end}}
 {{- end}}
 }
 

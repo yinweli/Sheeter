@@ -6,7 +6,7 @@ source:
 tag: B
 
 # Go 程式碼的輸出目錄，不需要程式碼時可以刪除這一行
-code: sheet
+go: sheet
 
 # JSON 的輸出目錄
 data: sheetdata

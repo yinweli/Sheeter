@@ -1,0 +1,8 @@
+rule: 1.1.命令與設定#設定檔的錯誤
+exit: 1
+stdout: ""
+stderr: |
+  ✗ 1 個錯誤
+
+    sheeter.yaml › 第 6 行
+      第 2 組輸出（標籤「C」）的「csharp」與第 1 組輸出（標籤「S」）的「go」不可是同一個目錄

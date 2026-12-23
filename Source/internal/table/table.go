@@ -28,8 +28,8 @@ type Table struct {
 	Sheet  string      // 工作表名稱
 	Broken bool        // 表頭有錯, 沒有檢查資料
 	Unsure bool        // 有索引無法解析, 不能確定缺少哪些索引
-	Column []Column    // 輸出的欄位, 第一個是索引
-	Hidden []Column    // 有標籤但這次不輸出的欄位
+	Column []Column    // 輸出到任何一組的欄位, 第一個是索引
+	Hidden []Column    // 有標籤但不輸出到任何一組的欄位
 	Record []Record    // 輸出的資料
 	Key    map[any]int // 索引所在的列, 包含其他欄位有錯的資料
 }
@@ -39,7 +39,13 @@ type Column struct {
 	Index int    // 欄號, 從 1 開始
 	Name  string // 名稱
 	Note  string // 註解
+	Tag   string // 標籤; 只有一組輸出時, 索引欄是空字串
 	Type  Type   // 型別
+}
+
+// Position 取得名稱列的位置, 供其他套件回報錯誤
+func (this Column) Position(item *Table) report.Issue {
+	return report.Issue{File: item.File, Sheet: item.Sheet, Row: rowName, Column: this.Index, Field: this.Name}
 }
 
 // Record 一筆資料
@@ -48,8 +54,8 @@ type Record struct {
 	Value []any // 與輸出的欄位順序相同, nil 表示內容有錯
 }
 
-// Parse 解析工作表; tag 是要輸出的標籤; 工作表完全空白時 result 是 nil
-func Parse(file string, sheet excel.Sheet, tag string) (result *Table, issue []report.Issue) {
+// Parse 解析工作表; tag 是各組輸出的標籤; 工作表完全空白時 result 是 nil
+func Parse(file string, sheet excel.Sheet, tag ...string) (result *Table, issue []report.Issue) {
 	if slices.ContainsFunc(sheet.Row, func(row excel.Row) bool {
 		return slices.ContainsFunc(row.Cell, func(cell excel.Cell) bool { return blank(cell) == false })
 	}) == false {
@@ -58,7 +64,8 @@ func Parse(file string, sheet excel.Sheet, tag string) (result *Table, issue []r
 
 	parse := &parser{
 		sheet: sheet,
-		tag:   tag,
+		tag:   strings.Join(tag, ""),
+		many:  len(tag) > 1,
 		table: &Table{File: file, Sheet: sheet.Name, Key: map[any]int{}},
 		field: map[int]string{},
 	}
@@ -72,10 +79,54 @@ func Parse(file string, sheet excel.Sheet, tag string) (result *Table, issue []r
 	return parse.table, parse.issue
 }
 
+// Select 取出輸出到一組的欄位與資料, 不輸出到這一組時回傳 nil; tag 是這一組的標籤, only 表示只有一組輸出
+//
+// 見 Design/1.0.表格規則「表格輸出到哪一組」
+func (this *Table) Select(tag string, only bool) *Table {
+	index := []int{} // 這一組的欄位在 Column 中的順序
+	match := only
+
+	for i, itor := range this.Column {
+		ok := strings.ContainsAny(itor.Tag, tag)
+		match = match || ok
+
+		if ok || itor.Index == columnKey {
+			index = append(index, i)
+		} // if
+	} // for
+
+	if match == false {
+		return nil
+	} // if
+
+	if len(index) == len(this.Column) {
+		return this
+	} // if
+
+	result := &Table{Name: this.Name, File: this.File, Sheet: this.Sheet, Record: make([]Record, 0, len(this.Record))}
+
+	for _, itor := range index {
+		result.Column = append(result.Column, this.Column[itor])
+	} // for
+
+	for _, itor := range this.Record {
+		value := make([]any, 0, len(index))
+
+		for _, i := range index {
+			value = append(value, itor.Value[i])
+		} // for
+
+		result.Record = append(result.Record, Record{Row: itor.Row, Value: value})
+	} // for
+
+	return result
+}
+
 // parser 解析一張工作表
 type parser struct {
 	sheet excel.Sheet
-	tag   string
+	tag   string // 所有組別的標籤
+	many  bool   // 是否有兩組以上的輸出
 	table *Table
 	field map[int]string // 有標籤的欄位與索引欄, 名稱有錯時是空字串
 	issue []report.Issue
@@ -144,8 +195,12 @@ func (this *parser) header() {
 		this.column(column, head, exist)
 	} // for
 
+	if this.many && len(this.field) == 1 && blank(head[rowTag][columnKey]) && this.covered(rowTag, columnKey) == false {
+		this.add(rowTag, columnKey, "所有欄位都沒有標籤，無法決定輸出到哪一組")
+	} // if
+
 	for _, itor := range this.sheet.Merge {
-		if itor.Bottom == rowTag && itor.Right <= columnKey { // 輸出欄與索引欄的標籤列不檢查
+		if this.many == false && itor.Bottom == rowTag && itor.Right <= columnKey { // 輸出欄與索引欄的標籤列不檢查
 			continue
 		} // if
 
@@ -186,20 +241,19 @@ func (this *parser) column(column int, head [rowData]map[int]excel.Cell, exist m
 		this.add(rowName, column, nameErr.Error())
 	} // if
 
-	output := true
+	tag := ""
 
-	if column != columnKey { // 索引欄一律輸出, 不檢查標籤
-		tag, err := text(head[rowTag][column])
+	if column != columnKey || this.many { // 只有一組輸出時, 不檢查索引欄的標籤
+		var err error
+		tag, err = text(head[rowTag][column])
 
-		if err == nil && nameTag.MatchString(tag) == false {
+		if err == nil && tag != "" && nameTag.MatchString(tag) == false {
 			err = fmt.Errorf("標籤「%s」只能使用英文字母與數字", tag)
 		} // if
 
 		if err != nil {
 			this.add(rowTag, column, err.Error())
 		} // if
-
-		output = strings.ContainsAny(tag, this.tag)
 	} // if
 
 	kind := Type{}
@@ -227,9 +281,9 @@ func (this *parser) column(column int, head [rowData]map[int]excel.Cell, exist m
 		return // 沒有型別的欄位無法使用
 	} // if
 
-	result := Column{Index: column, Name: name, Note: note, Type: kind}
+	result := Column{Index: column, Name: name, Note: note, Tag: tag, Type: kind}
 
-	if output {
+	if column == columnKey || strings.ContainsAny(tag, this.tag) {
 		this.table.Column = append(this.table.Column, result)
 	} else {
 		this.table.Hidden = append(this.table.Hidden, result)

@@ -37,14 +37,6 @@ func TestParseType(t *testing.T) {
 	} // for
 }
 
-func TestTypeGo(t *testing.T) {
-	for k, v := range map[string]string{"bool": "bool", "int": "int32", "long": "int64", "float": "float32", "double": "float64", "string": "string", "int[]": "[]int32", "string[]": "[]string"} {
-		result, err := ParseType(k)
-		require.NoError(t, err)
-		require.Equal(t, v, result.Go())
-	} // for
-}
-
 func TestTypeParse(t *testing.T) {
 	date := excel.Cell{Kind: excel.KindNumber, Format: excel.FormatDate, Text: "46000"}
 	percent := excel.Cell{Kind: excel.KindNumber, Format: excel.FormatOther, Text: "0.5"}

@@ -1,0 +1,5 @@
+source: [gamedata]
+output:
+  - {tag: S, data: server}
+  - {tag: C, data: client}
+go: sheet

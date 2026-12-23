@@ -1,4 +1,4 @@
-// Package render 產生 JSON 與 Go 程式碼
+// Package render 產生 JSON 與各語言的程式碼
 package render
 
 import (

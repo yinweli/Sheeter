@@ -1,0 +1,7 @@
+# 供載入失敗的測試使用, 內容見 failed.yaml
+- sheet: Sample
+  row:
+    - ["", "", B, B, B, B, B, B, B]
+    - ["", int, int, long, float, double, bool, string, "int[]"]
+    - ["", ID, Count, Big, Rate, Far, Flag, Text, List]
+    - ["", 編號]

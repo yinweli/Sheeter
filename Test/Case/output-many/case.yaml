@@ -1,0 +1,9 @@
+rule: 1.1.命令與設定#輸出
+stdout: |
+  ✓ 2 張表格，2 筆資料，更新 5 個檔案（0.00 秒）
+
+    server/.sheeter
+    server/card.json
+    server/drop.json
+    client/.sheeter
+    client/card.json

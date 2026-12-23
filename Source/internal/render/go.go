@@ -1,80 +1,48 @@
 package render
 
 import (
-	"bytes"
-	"embed"
-	"fmt"
 	"go/format"
-	"path"
-	"slices"
 	"strings"
 	"text/template"
-	"unicode"
 
+	"github.com/yinweli/Sheeter/v4/Source/internal/report"
 	"github.com/yinweli/Sheeter/v4/Source/internal/table"
 )
 
-//go:embed *.tmpl
-var source embed.FS
-
-// Go 產生讀取資料的 Go 程式碼, 依檔名排序
-func Go(item []*table.Table) (file []File, err error) {
-	code, err := template.New("").Funcs(template.FuncMap{
-		"comment": comment,
-		"file":    table.FileName,
-		"source":  func(item *table.Table) string { return path.Base(item.File) + " › " + item.Sheet },
-	}).ParseFS(source, "*.tmpl")
-
-	if err != nil {
-		return nil, fmt.Errorf("程式碼模板錯誤：%w", err)
-	} // if
-
-	item = slices.Clone(item)
-	slices.SortFunc(item, func(l, r *table.Table) int { return strings.Compare(l.Name, r.Name) })
-	render := func(name, template string, data any) error {
-		buffer := bytes.Buffer{}
-
-		if err := code.ExecuteTemplate(&buffer, template, data); err != nil {
-			return fmt.Errorf("無法產生 %s：%w", name, err)
-		} // if
-
-		content, err := format.Source(buffer.Bytes())
-
-		if err != nil {
-			return fmt.Errorf("無法產生 %s：%w", name, err)
-		} // if
-
-		file = append(file, File{Name: name, Content: content})
-		return nil
-	}
-
-	for _, itor := range item {
-		if err = render(table.FileName(itor.Name)+".go", "table.tmpl", itor); err != nil {
-			return nil, err
-		} // if
-	} // for
-
-	if err = render("sheeter.go", "sheeter.tmpl", item); err != nil {
-		return nil, err
-	} // if
-
-	slices.SortFunc(file, func(l, r File) int { return strings.Compare(l.Name, r.Name) })
-	return file, nil
+// renderGo 產生讀取資料的 Go 程式碼
+func renderGo(item []*table.Table) (file []File, err error) {
+	return coder{
+		directory: "go",
+		function:  template.FuncMap{"comment": commentGo, "kind": kindGo},
+		name:      func(name string) string { return table.FileName(name) + ".go" },
+		all:       "sheeter.go",
+		format:    format.Source,
+	}.render(item)
 }
 
-// comment 整理成一行註解; 換行改為空格, 並移除 Go 原始碼不允許的字元
-func comment(text string) string {
-	text = strings.Join(strings.Fields(text), " ")
+// checkGo 檢查名稱的限制; 所有表格都要遵守的限制由 table 檢查, Go 沒有其他限制
+func checkGo(*table.Table) []report.Issue {
+	return nil
+}
 
-	if strings.HasPrefix(text, "+build") { // Go 會把它當成編譯條件
-		text = "註解：" + text
+// kindGo 取得對應的型別
+func kindGo(kind table.Type) string {
+	name := map[string]string{"bool": "bool", "int": "int32", "long": "int64", "float": "float32", "double": "float64", "string": "string"}[kind.Name]
+
+	if kind.Array {
+		return "[]" + name
 	} // if
 
-	return strings.Map(func(itor rune) rune {
-		if unicode.IsControl(itor) || itor == '\uFEFF' {
-			return -1
-		} // if
+	return name
+}
 
-		return itor
-	}, text)
+// commentGo 整理註解
+func commentGo(text string) string {
+	text = oneLine(text)
+
+	if strings.HasPrefix(text, "+build") { // Go 會把它當成編譯條件
+		return "註解：" + text
+	} // if
+
+	return text
 }
