@@ -129,6 +129,11 @@ func unescape(text string) string {
 	return text
 }
 
+const (
+	rowMax    = 1048576 // Excel 的列數上限
+	columnMax = 16384   // Excel 的欄數上限
+)
+
 // position 解析儲存格位置, 例如 D12 是第 12 列第 4 欄
 func position(reference string) (row, column int, err error) {
 	i := 0
@@ -140,7 +145,7 @@ func position(reference string) (row, column int, err error) {
 
 	row, err = strconv.Atoi(reference[i:])
 
-	if err != nil || column == 0 || row <= 0 {
+	if err != nil || reference[i] == '+' || column == 0 || column > columnMax || row <= 0 || row > rowMax {
 		return 0, 0, fmt.Errorf("位置 %s 不正確", reference)
 	} // if
 

@@ -25,6 +25,7 @@ linters:
   settings:
     gosec:
       excludes:
+        - G110 # 表格是專案自己的檔案
         - G204 # after 會執行設定檔指定的程式
         - G301 # 輸出目錄使用一般權限
         - G304 # 讀取使用者指定的檔案

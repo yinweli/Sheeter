@@ -1,6 +1,8 @@
 package excel
 
 import (
+	"archive/zip"
+	"bytes"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -105,6 +107,21 @@ func TestReadXML(t *testing.T) {
 			expected: []Row{{Index: 1, Cell: []Cell{{Column: 2, Kind: KindNoResult}}}},
 		},
 		{
+			name:     "公式的文字",
+			data:     `<row r="1"><c r="A1" t="str"><f>A2</f><v></v></c><c r="B1"><f>A2</f></c><c r="C1" t="str"><f>A2</f><v>一_x000D_二</v></c></row>`,
+			expected: []Row{{Index: 1, Cell: []Cell{{Column: 2, Kind: KindNoResult}, {Column: 3, Text: "一\n二"}}}},
+		},
+		{
+			name:     "布林值的寫法",
+			data:     `<row r="1"><c r="A1" t="b"><v>true</v></c><c r="B1" t="b"><v>0</v></c></row>`,
+			expected: []Row{{Index: 1, Cell: []Cell{{Column: 1, Kind: KindBool, Text: "TRUE"}, {Column: 2, Kind: KindBool, Text: "FALSE"}}}},
+		},
+		{
+			name:     "文字不會混入下一格",
+			data:     `<row r="1"><c r="A1"><is><t>一</t></is><v>1</v></c><c r="B1" t="inlineStr"><is><t>二</t></is></c><c r="C1" t="inlineStr"><v>三</v></c></row>`,
+			expected: []Row{{Index: 1, Cell: []Cell{{Column: 1, Kind: KindNumber, Text: "1"}, {Column: 2, Text: "二"}, {Column: 3, Text: "三"}}}},
+		},
+		{
 			name:     "ISO 日期",
 			data:     `<row r="1"><c r="A1" t="d"><v>2026-12-23</v></c></row>`,
 			expected: []Row{{Index: 1, Cell: []Cell{{Column: 1, Kind: KindNumber, Format: FormatDate, Text: "2026-12-23"}}}},
@@ -143,7 +160,40 @@ func TestReadSheet(t *testing.T) {
 	require.Len(t, sheet[0].Row, 1)
 }
 
+// TestReadPart 測試各部分的名稱與內容不同於 Excel 的寫法
+func TestReadPart(t *testing.T) {
+	expected := []Row{{Index: 1, Cell: []Cell{{Column: 1, Text: "文字"}}}}
+
+	t.Run("名稱的大小寫不同", func(t *testing.T) {
+		part := part(t, "Card")
+		part["xl/SharedStrings.xml"] = part["xl/sharedStrings.xml"]
+		delete(part, "xl/sharedStrings.xml")
+		sheet, err := Read(writePart(t, part), nil)
+		require.NoError(t, err)
+		require.Equal(t, expected, sheet[0].Row)
+	})
+	t.Run("沒有儲存格格式", func(t *testing.T) {
+		part := part(t, "Card")
+		part["xl/styles.xml"] = "<styleSheet/>"
+		sheet, err := Read(writePart(t, part), nil)
+		require.NoError(t, err)
+		require.Equal(t, expected, sheet[0].Row)
+	})
+	t.Run("單一儲存格的合併範圍", func(t *testing.T) {
+		part := part(t, "Card")
+		part["xl/worksheets/sheet1.xml"] = `<worksheet><sheetData/><mergeCells><mergeCell ref="B5"/></mergeCells></worksheet>`
+		sheet, err := Read(writePart(t, part), nil)
+		require.NoError(t, err)
+		require.Equal(t, []Range{{Top: 5, Left: 2, Bottom: 5, Right: 2}}, sheet[0].Merge)
+	})
+}
+
 func TestReadFailed(t *testing.T) {
+	sheet := func(data string) func(map[string]string) {
+		return func(part map[string]string) {
+			part["xl/worksheets/sheet1.xml"] = `<worksheet><sheetData>` + data + `</sheetData></worksheet>`
+		}
+	}
 	replace := func(name, from, to string) func(map[string]string) {
 		return func(part map[string]string) {
 			require.Contains(t, part[name], from)
@@ -162,6 +212,13 @@ func TestReadFailed(t *testing.T) {
 		{"共用文字被截斷", replace("xl/sharedStrings.xml", `</sst>`, ``)},
 		{"格式超出範圍", replace("xl/worksheets/sheet1.xml", `s="0"`, `s="9"`)},
 		{"位置不正確", replace("xl/worksheets/sheet1.xml", `r="A1"`, `r="1A"`)},
+		{"列號超出範圍", sheet(`<row r="1048577"/>`)},
+		{"列號是 0", sheet(`<row r="0"/>`)},
+		{"列沒有遞增", sheet(`<row r="2"/><row r="1"/>`)},
+		{"欄超出範圍", sheet(`<row r="1"><c r="XFE1"/></row>`)},
+		{"欄沒有遞增", sheet(`<row r="1"><c r="B1"/><c r="A1"/></row>`)},
+		{"儲存格不在這一列", sheet(`<row r="1"><c r="A2"/></row>`)},
+		{"不是工作表", func(part map[string]string) { part["xl/worksheets/sheet1.xml"] = "<html/>" }},
 		{"缺少工作表", func(part map[string]string) { delete(part, "xl/worksheets/sheet1.xml") }},
 		{"缺少活頁簿", func(part map[string]string) { delete(part, "xl/workbook.xml") }},
 	}
@@ -187,8 +244,33 @@ func TestReadFailed(t *testing.T) {
 		})
 	} // for
 
-	_, err = Read(filepath.Join(t.TempDir(), "none.xlsx"), nil)
-	require.ErrorContains(t, err, "無法讀取檔案")
+	t.Run("內容與檢查碼不同", func(t *testing.T) {
+		stored := &bytes.Buffer{}
+		archive := zip.NewWriter(stored)
+
+		for k, v := range part(t, "Card") {
+			writer, err := archive.CreateHeader(&zip.FileHeader{Name: k, Method: zip.Store})
+			require.NoError(t, err)
+			_, err = writer.Write([]byte(v))
+			require.NoError(t, err)
+		} // for
+
+		require.NoError(t, archive.Close())
+		data := bytes.Replace(stored.Bytes(), []byte("文字"), []byte("文学"), 1)
+		require.NotEqual(t, stored.Bytes(), data)
+		require.NoError(t, os.WriteFile(path, data, 0o600))
+		_, err := Read(path, nil)
+		require.ErrorContains(t, err, "檔案已損壞，或不是 Excel 檔案")
+	})
+	t.Run("有密碼的檔案", func(t *testing.T) {
+		require.NoError(t, os.WriteFile(path, []byte("\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1"), 0o600))
+		_, err := Read(path, nil)
+		require.EqualError(t, err, "檔案有密碼保護，或是舊版的 .xls 格式，請另存成沒有密碼的 .xlsx")
+	})
+	t.Run("檔案不存在", func(t *testing.T) {
+		_, err := Read(filepath.Join(t.TempDir(), "none.xlsx"), nil)
+		require.EqualError(t, err, "檔案不存在")
+	})
 }
 
 func TestClassify(t *testing.T) {
@@ -202,19 +284,33 @@ func TestClassify(t *testing.T) {
 		{1, "", FormatOther},
 		{3, "", FormatThousand},
 		{44, "", FormatThousand},
+		{5, "", FormatThousand},
 		{9, "", FormatOther},
 		{14, "", FormatDate},
 		{31, "", FormatDate},
 		{47, "", FormatDate},
+		{57, "", FormatDate},
 		{164, "General", FormatGeneral},
+		{164, "[Red]General", FormatGeneral},
 		{164, "@", FormatText},
+		{164, `[$-404]@`, FormatText},
+		{164, `General"元"`, FormatOther},
+		{164, `"Lv."General`, FormatOther},
+		{164, "[DBNum1]General", FormatOther},
+		{164, `[$¥-804]General`, FormatOther},
+		{164, `"---"`, FormatOther},
+		{164, `@"級"`, FormatOther},
+		{164, "[$-404]aaaa;@", FormatDate},
+		{164, `[$-404]ggge"年"`, FormatDate},
 		{164, "yyyy/mm/dd", FormatDate},
 		{164, `[$-404]e"年"m"月"`, FormatDate},
-		{164, "[h]:mm", FormatDate},
+		{164, "[h]", FormatDate},
 		{164, "#,##0.0", FormatThousand},
 		{164, `"$"#,##0;[Red]-"$"#,##0`, FormatThousand},
 		{164, `"day"0`, FormatOther},
 		{164, `0\d`, FormatOther},
+		{164, "0_d", FormatOther},
+		{164, "0*d", FormatOther},
 		{164, "[Red]0.00", FormatOther},
 		{164, "0.00E+00", FormatOther},
 	}

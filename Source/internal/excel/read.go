@@ -2,9 +2,12 @@ package excel
 
 import (
 	"archive/zip"
+	"bytes"
 	"encoding/xml"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path"
 	"strconv"
@@ -13,27 +16,35 @@ import (
 
 // Read 讀取 Excel 檔案; skip 回傳 true 的工作表不讀取
 func Read(path string, skip func(name string) bool) (sheet []Sheet, err error) {
-	file, err := os.Open(path)
+	// 一次讀完再解析, 縮短開啟檔案的時間, 因為 Windows 上 Excel 無法取代開啟中的檔案
+	data, err := os.ReadFile(path)
 
-	if err != nil {
-		return nil, fmt.Errorf("無法讀取檔案：%w", err)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, errors.New("檔案不存在")
 	} // if
 
-	defer func() { _ = file.Close() }()
-	info, err := file.Stat()
-
 	if err != nil {
-		return nil, fmt.Errorf("無法讀取檔案：%w", err)
+		return nil, fmt.Errorf("無法讀取檔案，可能正被其他程式使用（%w）", err)
 	} // if
 
-	archive, err := zip.NewReader(file, info.Size())
-
-	if err != nil {
-		return nil, fmt.Errorf("檔案已損壞，或不是 Excel 檔案：%w", err)
+	if bytes.HasPrefix(data, []byte("\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1")) { // 有密碼的 .xlsx 與舊版的 .xls 都是這種檔頭
+		return nil, errors.New("檔案有密碼保護，或是舊版的 .xls 格式，請另存成沒有密碼的 .xlsx")
 	} // if
 
-	if sheet, err = (&reader{archive: archive}).read(skip); err != nil {
-		return nil, fmt.Errorf("檔案已損壞，或不是 Excel 檔案：%w", err)
+	archive, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
+
+	if err != nil {
+		return nil, fmt.Errorf("檔案已損壞，或不是 Excel 檔案（%w）", err)
+	} // if
+
+	file := map[string]*zip.File{}
+
+	for _, itor := range archive.File {
+		file[strings.ToLower(itor.Name)] = itor
+	} // for
+
+	if sheet, err = (&reader{file: file}).read(skip); err != nil {
+		return nil, fmt.Errorf("檔案已損壞，或不是 Excel 檔案（%w）", err)
 	} // if
 
 	return sheet, nil
@@ -41,9 +52,9 @@ func Read(path string, skip func(name string) bool) (sheet []Sheet, err error) {
 
 // reader 讀取一個 Excel 檔案
 type reader struct {
-	archive *zip.Reader
-	share   []string // 共用文字
-	style   []Format // 儲存格格式
+	file  map[string]*zip.File // 壓縮檔的內容, 以小寫的名稱為索引, 因為名稱不分大小寫
+	share []string             // 共用文字
+	style []Format             // 儲存格格式
 }
 
 // target 檔案之間的關聯
@@ -119,7 +130,13 @@ func (this *reader) read(skip func(name string) bool) (result []Sheet, err error
 
 // scan 讀取壓縮檔中的 XML
 func (this *reader) scan(name string, open func(name string, attr []xml.Attr) error, closed func(name string) error, text func(data []byte)) error {
-	file, err := this.archive.Open(name)
+	item, ok := this.file[strings.ToLower(name)]
+
+	if ok == false {
+		return fmt.Errorf("缺少 %s", name)
+	} // if
+
+	file, err := item.Open()
 
 	if err != nil {
 		return err
@@ -221,8 +238,16 @@ func (this *reader) readStyle(name string) error {
 // readSheet 讀取工作表
 func (this *reader) readSheet(name string) (result Sheet, err error) {
 	parse := &sheetParser{share: this.share, style: this.style}
-	err = this.scan(name, parse.open, parse.close, parse.write)
-	return parse.sheet, err
+
+	if err = this.scan(name, parse.open, parse.close, parse.write); err != nil {
+		return Sheet{}, err
+	} // if
+
+	if parse.found == false {
+		return Sheet{}, errors.New("沒有工作表的內容")
+	} // if
+
+	return parse.sheet, nil
 }
 
 // find 依種類尋找關聯的檔案
@@ -245,6 +270,7 @@ type sheetParser struct {
 	column  int
 	cell    Cell
 	kind    string // 儲存格的類型
+	found   bool   // 有工作表的內容
 	formula bool   // 有公式
 	exist   bool   // 有內容的標籤
 	value   bool   // 正在讀取內容
@@ -255,6 +281,9 @@ type sheetParser struct {
 
 func (this *sheetParser) open(name string, attr []xml.Attr) (err error) {
 	switch name {
+	case "sheetData":
+		this.found = true
+
 	case "row":
 		index := this.row.Index + 1
 
@@ -262,6 +291,10 @@ func (this *sheetParser) open(name string, attr []xml.Attr) (err error) {
 			if index, err = strconv.Atoi(text); err != nil {
 				return fmt.Errorf("列號 %s 不正確", text)
 			} // if
+		} // if
+
+		if index <= this.row.Index || index > rowMax {
+			return fmt.Errorf("列號 %d 不正確", index)
 		} // if
 
 		this.row = Row{Index: index}
@@ -292,15 +325,15 @@ func (this *sheetParser) open(name string, attr []xml.Attr) (err error) {
 }
 
 func (this *sheetParser) openCell(attr []xml.Attr) (err error) {
-	this.column++
-	this.cell, this.kind = Cell{}, ""
+	row, column := this.row.Index, this.column+1
+	this.cell, this.kind, this.text = Cell{}, "", phrase{}
 	this.formula, this.exist = false, false
 	this.data = this.data[:0]
 
 	for _, itor := range attr {
 		switch itor.Name.Local {
 		case "r":
-			if _, this.column, err = position(itor.Value); err != nil {
+			if row, column, err = position(itor.Value); err != nil {
 				return err
 			} // if
 
@@ -308,6 +341,10 @@ func (this *sheetParser) openCell(attr []xml.Attr) (err error) {
 			this.kind = itor.Value
 
 		case "s":
+			if len(this.style) == 0 { // 檔案沒有定義格式時, 都是通用格式
+				continue
+			} // if
+
 			index, err := strconv.Atoi(itor.Value)
 
 			if err != nil || index < 0 || index >= len(this.style) {
@@ -318,7 +355,11 @@ func (this *sheetParser) openCell(attr []xml.Attr) (err error) {
 		} // switch
 	} // for
 
-	this.cell.Column = this.column
+	if row != this.row.Index || column <= this.column || column > columnMax {
+		return fmt.Errorf("第 %d 列的儲存格位置不正確", this.row.Index)
+	} // if
+
+	this.column, this.cell.Column = column, column
 	return nil
 }
 
@@ -365,7 +406,9 @@ func (this *sheetParser) closeCell() error {
 		text = this.share[index]
 
 	case "inlineStr":
-		text = this.text.result()
+		if inline := this.text.result(); inline != "" {
+			text = inline
+		} // if
 
 	case "str":
 		text = unescape(text)
@@ -379,6 +422,9 @@ func (this *sheetParser) closeCell() error {
 
 		case "0":
 			text = "FALSE"
+
+		default:
+			text = strings.ToUpper(text)
 		} // switch
 
 	case "e":
