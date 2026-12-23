@@ -5,10 +5,12 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/yinweli/Sheeter/v4/Source/internal/report"
 	"github.com/yinweli/Sheeter/v4/Source/internal/table"
 )
 
@@ -99,36 +101,94 @@ func TestJSONValue(t *testing.T) {
 	require.Equal(t, "{}\n", string(JSON(item).Content))
 }
 
-func TestGo(t *testing.T) {
-	file, err := Go([]*table.Table{setting(t), card(t)})
-	require.NoError(t, err)
-	name := []string{}
+func TestRender(t *testing.T) {
+	testcase := []struct {
+		language string
+		expected []string
+	}{
+		{"go", []string{"card.go", "gameSetting.go", "sheeter.go"}},
+		{"csharp", []string{"Card.cs", "GameSetting.cs", "Sheeter.cs"}},
+	}
 
-	for _, itor := range file {
-		name = append(name, itor.Name)
-		expected, err := os.ReadFile(filepath.Join("testdata", itor.Name+".golden"))
-		require.NoError(t, err)
-		require.Equal(t, string(expected), string(itor.Content))
+	for _, itor := range testcase {
+		t.Run(itor.language, func(t *testing.T) {
+			file, err := Find(itor.language).Render([]*table.Table{setting(t), card(t)})
+			require.NoError(t, err)
+			name := []string{}
+
+			for _, itor := range file {
+				name = append(name, itor.Name)
+				expected, err := os.ReadFile(filepath.Join("testdata", itor.Name+".golden"))
+				require.NoError(t, err)
+
+				if itor.Name == "Sheeter.cs" { // 後半是固定的內容, 由 Test/Language 執行
+					require.True(t, strings.HasPrefix(string(itor.Content), string(expected)), string(itor.Content))
+					continue
+				} // if
+
+				require.Equal(t, string(expected), string(itor.Content))
+			} // for
+
+			require.Equal(t, itor.expected, name)
+		})
 	} // for
+}
 
-	require.Equal(t, []string{"card.go", "gameSetting.go", "sheeter.go"}, name)
+// TestKind 確認每種語言都能對應所有的型別
+func TestKind(t *testing.T) {
+	expected := map[string][]string{ // 依序是 Go 與 C#
+		"bool":   {"bool", "bool"},
+		"int":    {"int32", "int"},
+		"long":   {"int64", "long"},
+		"float":  {"float32", "float"},
+		"double": {"float64", "double"},
+		"string": {"string", "string"},
+	}
+
+	for _, itor := range table.TypeName() {
+		require.Contains(t, expected, itor)
+		require.Equal(t, expected[itor], []string{kindGo(table.Type{Name: itor}), kindCSharp(table.Type{Name: itor})})
+		require.Equal(t, []string{"[]" + expected[itor][0], expected[itor][1] + "[]"}, []string{kindGo(table.Type{Name: itor, Array: true}), kindCSharp(table.Type{Name: itor, Array: true})})
+	} // for
 }
 
 func TestComment(t *testing.T) {
-	require.Equal(t, "生命 上限", comment(" 生命\n上限\uFEFF "))
+	require.Equal(t, "生命 上限", oneLine(" 生命\n上限\uFEFF "))
+	require.Equal(t, "一 二 三 四", oneLine("一\u0085二\u2028三\u2029\t 四\x01"))
+	require.Equal(t, "a&lt;b&gt; &amp;amp;", commentCSharp("a<b>\n&amp;\uFFFE"))
 	item := card(t)
 	item.Column[1].Note = "+build 建造花費"
-	file, err := Go([]*table.Table{item})
+	file, err := renderGo([]*table.Table{item})
 	require.NoError(t, err)
 	require.Contains(t, string(file[0].Content), "// 註解：+build 建造花費\n")
 	require.NotContains(t, string(file[0].Content), "//go:build")
+}
+
+func TestCheckCSharp(t *testing.T) {
+	item := func(name string, field ...string) *table.Table {
+		result := &table.Table{Name: name, File: "Skill.xlsx", Sheet: "Data"}
+
+		for i, itor := range field {
+			value := column(t, itor, "int")
+			value.Index = i + 2
+			result.Column = append(result.Column, value)
+		} // for
+
+		return result
+	}
+	require.Empty(t, checkCSharp(item("Skill", "ID", "SKILL", "FileName")))
+	require.Equal(t, []report.Issue{
+		{File: "Skill.xlsx", Sheet: "Data", Row: 3, Column: 2, Field: "Skill", Message: "輸出 C# 時，欄位不可與表格同名「Skill」"},
+	}, checkCSharp(item("Skill", "Skill", "Name")))
+	require.Equal(t, []report.Issue{{File: "Skill.xlsx", Sheet: "Data", Message: "輸出 C# 時，表格不可命名為 Filename"}}, checkCSharp(item("Filename", "ID")))
+	require.Empty(t, checkGo(item("Filename", "Filename")))
 }
 
 // TestGoLoad 編譯產生的程式碼, 並載入產生的 JSON
 func TestGoLoad(t *testing.T) {
 	root := t.TempDir()
 	item := []*table.Table{card(t), setting(t)}
-	code, err := Go(item)
+	code, err := renderGo(item)
 	require.NoError(t, err)
 	write := func(name string, data []byte) {
 		path := filepath.Join(root, name)

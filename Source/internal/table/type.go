@@ -3,7 +3,6 @@ package table
 import (
 	"errors"
 	"fmt"
-	"reflect"
 	"strings"
 
 	"github.com/yinweli/Sheeter/v4/Source/internal/excel"
@@ -19,13 +18,12 @@ type Type struct {
 // base 基本型別的定義
 type base struct {
 	name  string                               // 型別名稱
-	code  string                               // Go 的型別
 	key   bool                                 // 是否可以作為索引與引用
 	one   func(cell excel.Cell) (any, error)   // 解析一個值
 	array func(cell []excel.Cell) (any, error) // 解析陣列
 }
 
-// list 所有的基本型別; 新增型別時只改這裡
+// list 所有的基本型別
 var list = []base{
 	define("bool", false, parseBool),
 	define("int", true, parseInt),
@@ -39,7 +37,6 @@ var list = []base{
 func define[T any](name string, key bool, parse func(cell excel.Cell) (T, error)) base {
 	return base{
 		name: name,
-		code: reflect.TypeFor[T]().String(),
 		key:  key,
 		one: func(cell excel.Cell) (any, error) {
 			if cell.Text == "" {
@@ -92,21 +89,23 @@ func ParseType(text string) (result Type, err error) {
 	return result, nil
 }
 
-// Go 取得對應的 Go 型別
-func (this Type) Go() string {
-	if this.Array {
-		return "[]" + this.base().code
-	} // if
-
-	return this.base().code
-}
-
 // Key 是否可以作為索引
 func (this Type) Key() bool {
 	return this.Array == false && this.base().key
 }
 
-// Parse 解析儲存格, 結果的型別與 Go 相同
+// TypeName 列出所有基本型別的名稱; 各語言都必須能夠對應
+func TypeName() []string {
+	result := []string{}
+
+	for _, itor := range list {
+		result = append(result, itor.name)
+	} // for
+
+	return result
+}
+
+// Parse 解析儲存格, 結果是對應的 Go 型別
 func (this Type) Parse(cell excel.Cell) (value any, err error) {
 	switch cell.Kind {
 	case excel.KindError:

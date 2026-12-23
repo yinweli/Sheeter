@@ -55,12 +55,12 @@ func Run(option Option, write bool) (result Result) {
 		return result
 	} // if
 
-	item := result.read()
+	group := result.read()
 	report.Sort(result.Issue)
 	result.Issue = slices.Compact(result.Issue) // 檔名有錯時, 每張工作表都會回報
 
 	if len(result.Issue) == 0 {
-		result.output(item, write)
+		result.output(group, write)
 		result.Blocked = len(result.Issue) > 0
 		report.Sort(result.Issue)
 	} // if
@@ -73,8 +73,8 @@ func (this *Result) add(path, message string) {
 	this.Issue = append(this.Issue, report.Issue{File: this.Config.Relative(path), Message: message})
 }
 
-// read 讀取並檢查所有表格
-func (this *Result) read() []*table.Table {
+// read 讀取並檢查所有表格, 回傳各組輸出的表格
+func (this *Result) read() [][]*table.Table {
 	type part struct {
 		item  []*table.Table
 		issue []report.Issue
@@ -83,6 +83,12 @@ func (this *Result) read() []*table.Table {
 
 	file, issue := this.Config.Find()
 	this.Issue = append(this.Issue, issue...)
+	tag := []string{}
+
+	for _, itor := range this.Config.Output {
+		tag = append(tag, itor.Tag)
+	} // for
+
 	list := make([]part, len(file)) // 每個檔案只寫入自己的位置, 結果的順序與檔案相同
 	each(len(file), func(i int) {
 		sheet, err := excel.Read(file[i], func(name string) bool { return strings.HasPrefix(name, "_") })
@@ -93,7 +99,7 @@ func (this *Result) read() []*table.Table {
 		} // if
 
 		for _, itor := range sheet {
-			item, issue := table.Parse(this.Config.Relative(file[i]), itor, this.Config.Tag)
+			item, issue := table.Parse(this.Config.Relative(file[i]), itor, tag...)
 			list[i].issue = append(list[i].issue, issue...)
 
 			if item != nil {
@@ -115,27 +121,77 @@ func (this *Result) read() []*table.Table {
 
 	complete := len(issue) == 0 && this.Unreadable == false
 	this.Issue = append(this.Issue, table.Check(item, complete)...)
-	this.Table = len(item)
-
-	for _, itor := range item {
-		this.Record += len(itor.Record)
-	} // for
+	group := this.group(item)
+	this.Issue = append(this.Issue, this.checkName(group)...)
 
 	if len(this.Issue) > 0 {
-		return item
+		return group
 	} // if
 
 	if len(item) == 0 {
 		this.add(this.Config.Path, "找不到任何表格")
-	} else if slices.ContainsFunc(item, func(itor *table.Table) bool { return len(itor.Column) > 1 }) == false {
-		this.add(this.Config.Path, "所有表格都沒有欄位符合標籤「"+this.Config.Tag+"」")
+		return group
 	} // if
 
-	return item
+	for i, itor := range this.Config.Output {
+		if slices.ContainsFunc(group[i], func(itor *table.Table) bool { return len(itor.Column) > 1 }) {
+			continue
+		} // if
+
+		message := "所有表格都沒有欄位符合標籤「" + itor.Tag + "」"
+
+		if len(this.Config.Output) > 1 {
+			message = this.Config.Name(i) + "：" + message
+		} // if
+
+		this.Issue = append(this.Issue, report.Issue{File: this.Config.Relative(this.Config.Path), Row: itor.Line, Message: message})
+	} // for
+
+	return group
+}
+
+// group 取得各組輸出的表格, 並計算表格與資料的數量; 輸出到多組的表格只算一次
+func (this *Result) group(item []*table.Table) [][]*table.Table {
+	result := make([][]*table.Table, len(this.Config.Output))
+
+	for _, itor := range item {
+		exist := false
+
+		for i, output := range this.Config.Output {
+			if target := itor.Select(output.Tag, len(this.Config.Output) == 1); target != nil {
+				result[i] = append(result[i], target)
+				exist = true
+			} // if
+		} // for
+
+		if exist {
+			this.Table++
+			this.Record += len(itor.Record)
+		} // if
+	} // for
+
+	return result
+}
+
+// checkName 檢查各語言對名稱的限制, 只檢查有輸出這種語言的組別
+func (this *Result) checkName(group [][]*table.Table) []report.Issue {
+	var issue []report.Issue
+
+	for i, itor := range this.Config.Output {
+		for _, code := range itor.Code {
+			for _, target := range group[i] {
+				if target.Name != "" { // 名稱有錯時已經回報過
+					issue = append(issue, render.Find(code.Language).Check(target)...)
+				} // if
+			} // for
+		} // for
+	} // for
+
+	return issue
 }
 
 // output 產生內容, 並寫入或比較輸出目錄
-func (this *Result) output(item []*table.Table, write bool) {
+func (this *Result) output(group [][]*table.Table, write bool) {
 	compare := output.Compare
 
 	if write {
@@ -161,20 +217,24 @@ func (this *Result) output(item []*table.Table, write bool) {
 		this.Change = append(this.Change, change)
 	}
 
-	if this.Config.Code != "" {
-		file, err := render.Go(item)
+	for i, itor := range this.Config.Output {
+		item := group[i]
 
-		if err != nil {
-			this.add(this.Config.Code, err.Error())
-			return
-		} // if
+		for _, code := range itor.Code {
+			file, err := render.Find(code.Language).Render(item)
 
-		prepare(this.Config.Code, file)
-	} // if
+			if err != nil {
+				this.add(code.Directory, err.Error())
+				return
+			} // if
 
-	file := make([]render.File, len(item))
-	each(len(item), func(i int) { file[i] = render.JSON(item[i]) })
-	prepare(this.Config.Data, file)
+			prepare(code.Directory, file)
+		} // for
+
+		file := make([]render.File, len(item))
+		each(len(item), func(i int) { file[i] = render.JSON(item[i]) })
+		prepare(itor.Data, file)
+	} // for
 
 	if write == false || len(this.Issue) > 0 { // 所有目錄都準備好才寫入
 		return
@@ -188,8 +248,8 @@ func (this *Result) output(item []*table.Table, write bool) {
 		} // if
 	} // for
 
-	if this.Config.Shared() {
-		this.add(this.Config.Path, config.SharedMessage)
+	if issue := this.Config.Shared(); len(issue) > 0 {
+		this.Issue = append(this.Issue, issue...)
 		return
 	} // if
 

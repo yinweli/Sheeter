@@ -27,11 +27,11 @@ func TestParse(t *testing.T) {
 		Sheet: "Card",
 		Column: []Column{
 			{Index: 2, Name: "ID", Note: "編號", Type: Type{Name: "int"}},
-			{Index: 3, Name: "Name", Note: "名稱", Type: Type{Name: "string"}},
-			{Index: 4, Name: "SkillID", Note: "技能", Type: Type{Name: "int", Reference: "Skill"}},
-			{Index: 7, Name: "Tag", Note: "第一行\n第二行", Type: Type{Name: "string", Array: true}},
+			{Index: 3, Name: "Name", Note: "名稱", Tag: "B", Type: Type{Name: "string"}},
+			{Index: 4, Name: "SkillID", Note: "技能", Tag: "BC", Type: Type{Name: "int", Reference: "Skill"}},
+			{Index: 7, Name: "Tag", Note: "第一行\n第二行", Tag: "S", Type: Type{Name: "string", Array: true}},
 		},
-		Hidden: []Column{{Index: 5, Name: "Hide", Note: "隱藏", Type: Type{Name: "bool"}}},
+		Hidden: []Column{{Index: 5, Name: "Hide", Note: "隱藏", Tag: "C", Type: Type{Name: "bool"}}},
 		Record: []Record{
 			{Row: 5, Value: []any{int32(101), "招牌定食", int32(311), []string{"主食", "熱食"}}},
 			{Row: 7, Value: []any{int32(103), "", int32(0), []string{}}},
