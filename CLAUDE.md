@@ -1,117 +1,48 @@
 # CLAUDE.md
 
-This file provides guidance for AI CLIs (such as Claude Code or ChatGPT Codex) when working in this repository.
+本文件供維護 Sheeter 的 AI 代理閱讀，適用於所有工作。
 
-## Language Conventions
+Sheeter 是命令列工具，把 Excel 表格轉成 JSON 資料與 Go 程式碼。目標與使用者見 `Design/0.0.產品願景.md`。
 
-- Documentation and comments: Traditional Chinese
-- Code naming (variables, functions, classes): English
-- Implementation plans: Chinese descriptions with English technical terms
+## 一直生效的規則
 
-## Workflow
+- 回覆、文件、註解與給使用者看的訊息使用繁體中文，程式識別字使用英文。
+- `Design/` 是行為的唯一依據，入口是 `Design/總覽.md`。只讀與任務相關的文件。
+- 改變行為時，先改規格，再改測試與程式，放在同一個 PR。完整的要求見 `Design/2.1.開發與發布.md`「AI 維護的規則」與「文件」。
+- 規格與程式不一致時，不可自行決定哪一邊正確，先回報使用者。
+- 不可推送 `main` 或版本標籤，也不可執行 `task release`。使用者要求發布時，列出指令請使用者執行。
+- 依工作類型使用對應的 skill：程式用 `code-craft` 與 `use-modern-go`，文件用 `doc-craft`，規格用 `spec-keeper`，Git 與 PR 用 `repo-flow`。
+- 本文件與 skill 不同時，以本文件為準。
 
-- Use Python scripts instead of long shell command chains for multi-step, repetitive, or cross-file tasks.
-- Use Python first for:
-  - batch file operations
-  - structured data parsing or conversion
-  - code generation
-  - any task involving loops, conditions, or cross-file text processing
+## 目錄
 
-- Generate mock data in batches according to project conventions instead of writing test data manually one by one.
-- After running tests or lint checks, summarize only failures and warnings from the raw output.
+| 目錄 | 內容 |
+| --- | --- |
+| `Design/` | 設計文件 |
+| `Source/cmd/sheeter/` | 命令、旗標與畫面 |
+| `Source/internal/` | 各步驟的套件，分工見 `Design/2.0.系統架構.md`「套件」 |
+| `Output/` | 編譯出的執行檔，不進 Git |
+| `.tmp/` | 暫存檔與實作計畫，不進 Git，每個任務使用自己的子目錄 |
 
-## Context Management
+## 指令
 
-- Manage context usage proactively during long conversations or when working with large files.
-- In long conversations, periodically summarize key decisions, current status, and remaining tasks.
-- When working with files longer than 500 lines, handle them in focused sections instead of loading everything at once.
-- Before complex multi-step tasks, briefly restate the relevant code style rules and project constraints.
-- If context becomes overloaded, warn the user and suggest starting a new conversation or consolidating the current state into a file.
+| 指令 | 作用 |
+| --- | --- |
+| `task lint` | 檢查格式與 lint，不修改檔案 |
+| `task format` | 整理格式 |
+| `task test` | 執行所有測試 |
+| `task build` | 編譯到 `Output/` |
 
-## Code Style
+提交前執行 `task lint` 與 `task test`。
 
-- In Go and C#, `false` checks must be explicit. Negation-style checks are forbidden.
-  - Example: `if x == false {}` / `if (x == false) {}`
-- In TypeScript, negation-style checks such as `if (!x) {}` are allowed.
+## 程式慣例
 
-- Closing comments are only allowed for control flow blocks: `if`, `for`, `switch`
-  - Example: `} // if`
-- Closing comments on functions or methods are forbidden.
+- 方法的接收者固定命名為 `this`。
+- 表格與設定的錯誤以 `report.Issue` 收集並一次回報，不在第一個錯誤停止。
+- 不使用全域的可變狀態。
+- 測試的預期結果依規格手寫，不可執行程式後把結果存成預期結果。
 
-- Variable names must always be singular, even for slices, arrays, maps, and other collections.
-  - Example: `item := []Item{}`, `hero := []Hero{}`
-  - Forbidden: `items := []Item{}`, `heroes := []Hero{}`
+## 分支與發布
 
-- Iterator naming:
-  - Use `itor` for general iteration
-  - Use `k, v` for map iteration
-
-## Commit Message Convention
-
-Format: `Type | Description`
-
-| Type      | Usage                          |
-| :-------- | :----------------------------- |
-| `Feature` | New feature or update          |
-| `Fix`     | Bug fix                        |
-| `Sheet`   | Update sheet data              |
-| `Message` | Update proto messages          |
-| `Doc`     | Update documentation           |
-
-- Description must be in Traditional Chinese.
-- Do not invent new type names (e.g. `Bugfix`, `Update`, `Refactor` are all forbidden).
-
-## Project Overview
-
-Sheeter is a Go CLI tool that converts Excel (.xlsx) files into JSON data files and generates reader code for C# / Go. Module: `github.com/yinweli/Sheeter/v3`.
-
-## Development / Build / Common Commands
-
-All commands use [Task](https://taskfile.dev/) (install per official docs).
-
-```bash
-task lint                # Format and lint (golangci-lint fmt + run, markdownlint, prettier)
-task install             # Install all dev tools (golangci-lint, buf, csharpier, etc.)
-```
-
-### Running Tests Directly
-
-```bash
-# Build and install
-go install ./cmd/sheeter
-# All tests (excluding support/ directory)
-go test $(go list ./... | grep -v "support")
-# Single test
-go test ./sheeter/... -run TestEntityName
-# With coverage
-go test -coverprofile=coverage.txt -covermode=atomic $(go list ./... | grep -v "support")
-```
-
-## Architecture
-
-```text
-cmd/sheeter/         CLI entry point (Cobra framework)
-sheeter/
-├── define.go        Constants, tokens, paths
-├── builds/          Build pipeline stages: config → initialize → operation → poststep
-├── excels/          Excel / sheet reading (xlsxreader)
-├── fields/          Field type system — interface + 12 types (bool/int/long/float/double/string, each with array variant)
-├── layouts/         JSON layout construction and encapsulation
-├── nameds/          Named entity management, field naming, merge / combine logic
-├── pipelines/       Pipeline orchestration
-├── tmpls/           Code generation templates (C# and Go)
-└── utils/           Utilities: file I/O, JSON, strings, terminal colors
-```
-
-**Key Patterns:**
-
-- Pipeline architecture: modular build stages chained in sequence
-- Interface-based field type registration (`fields/field.go`) — uses a global slice, not a map
-- Explicit `Close()` for resource cleanup (Excel / Sheet)
-- Config struct with Cobra flag binding for CLI options
-
-**Test data** is located in `testdata/env/`, organized by feature (build, config, excel, etc.). Tests use `testify` for assertions.
-
-## Go Version
-
-Requires Go 1.25.0+.
+- 發布模型 B：主幹 `dev`，發布指標 `main`，版號 `vX.Y.Z`。流程見 `Design/2.1.開發與發布.md`「發布」。
+- 分支、提交訊息與 PR 依 `repo-flow`。

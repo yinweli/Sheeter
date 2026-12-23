@@ -1,9 +1,0 @@
-source:
-  - excel\example.xlsx
-output: sheet
-tag: B
-lineOfTag: 1
-lineOfName: 2
-lineOfNote: 3
-lineOfField: 4
-lineOfData: 5
