@@ -52,23 +52,7 @@ type failure struct {
 // 每種語言有一個小程式, 參數是資料的目錄與案例的檔案. 它先輸出所有內容, 接著是 ---, 再逐行輸出每個案例的錯誤.
 // 新增語言時, 在 Test/Language/ 加入小程式, 並在這裡加入執行的命令
 func TestLanguage(t *testing.T) {
-	source := filepath.Join("Language", "input")
-	path, err := program()
-	require.NoError(t, err)
-	root := t.TempDir()
-	install(t, source, root)
-
-	for _, itor := range conflict {
-		require.NoError(t, workbook.Write(filepath.Join(root, "gamedata", itor+".xlsx"), []workbook.Sheet{conflictSheet(itor)}))
-	} // for
-
-	code, stdout, stderr := run(t, path, root, testcase{Command: []string{"build"}})
-	require.Equal(t, 0, code, stdout+stderr)
-	install(t, filepath.Join("Language", "go"), filepath.Join(root, "go"))
-	install(t, filepath.Join("Language", "csharp"), filepath.Join(root, "csharp"))
-	data, err := os.ReadFile(filepath.Join("Language", "expect.txt"))
-	require.NoError(t, err)
-	expected := bits(t, string(data))
+	root := language(t)
 	failed := loadFailure(t)
 	file := writeFailure(t, root, failed)
 
@@ -106,21 +90,79 @@ func TestLanguage(t *testing.T) {
 				output = string(result)
 			} // for
 
-			actual, message, ok := strings.Cut(output, "---\n")
-			require.True(t, ok, output)
-			require.Equal(t, expected, actual)
-			line := strings.Split(strings.TrimSuffix(message, "\n"), "\n")
-			require.Len(t, line, len(failed.Case)+1)
-			require.Equal(t, "正確的內容\t接受", line[0])
-
-			for i, itor := range failed.Case {
-				name, reason, _ := strings.Cut(line[i+1], "\t")
-				require.Equal(t, itor.Name, name)
-				require.True(t, strings.HasPrefix(reason, "拒絕 "), "%s: %s", name, reason)
-				require.Contains(t, reason, "sample.json", name)
-				require.Contains(t, reason, itor.Expected, name)
-			} // for
+			verify(t, output, failed)
 		})
+	} // for
+}
+
+// TestUnity 在 Unity 以 IL2CPP 與最高的程式碼裁剪打包, 並確認讀到相同的內容
+//
+// 只在環境變數 UNITY 指定編輯器的執行檔時執行, 見 Design/2.1.開發與發布「Unity 驗收」
+func TestUnity(t *testing.T) {
+	unity := os.Getenv("UNITY")
+
+	if unity == "" {
+		t.Skip("沒有以環境變數 UNITY 指定編輯器的執行檔")
+	} // if
+
+	root := language(t)
+	failed := loadFailure(t)
+	project := filepath.Join(root, "unity")
+	install(t, filepath.Join("Language", "unity"), project)
+	require.NoError(t, os.CopyFS(filepath.Join(project, "Assets", "Sheet"), os.DirFS(filepath.Join(root, "csharp", "Sheet"))))
+	require.NoError(t, os.CopyFS(filepath.Join(project, "Assets", "Resources", "SheetData"), os.DirFS(filepath.Join(root, "data"))))
+	require.NoError(t, os.Rename(filepath.Join(root, "csharp", "Program", "Dump.cs"), filepath.Join(project, "Assets", "Dump.cs")))
+	log := filepath.Join(root, "unity.log")
+
+	if err := exec.CommandContext(t.Context(), unity, "-batchmode", "-nographics", "-quit", "-projectPath", project, "-executeMethod", "Builder.Run", "-logFile", log).Run(); err != nil {
+		data, _ := os.ReadFile(log)
+		require.NoError(t, err, string(data[max(0, len(data)-8000):]))
+	} // if
+
+	result := filepath.Join(root, "result.txt")
+	err := exec.CommandContext(t.Context(), filepath.Join(project, "Output", "Game.exe"), "-batchmode", "-nographics", "-case", writeFailure(t, root, failed), "-result", result).Run()
+	data, _ := os.ReadFile(result)
+	require.NoError(t, err, string(data))
+	verify(t, string(data), failed)
+}
+
+// language 產生測試的表格並輸出, 回傳所在的目錄
+func language(t *testing.T) string {
+	t.Helper()
+	path, err := program()
+	require.NoError(t, err)
+	root := t.TempDir()
+	install(t, filepath.Join("Language", "input"), root)
+
+	for _, itor := range conflict {
+		require.NoError(t, workbook.Write(filepath.Join(root, "gamedata", itor+".xlsx"), []workbook.Sheet{conflictSheet(itor)}))
+	} // for
+
+	code, stdout, stderr := run(t, path, root, testcase{Command: []string{"build"}})
+	require.Equal(t, 0, code, stdout+stderr)
+	install(t, filepath.Join("Language", "go"), filepath.Join(root, "go"))
+	install(t, filepath.Join("Language", "csharp"), filepath.Join(root, "csharp"))
+	return root
+}
+
+// verify 比對小程式的輸出
+func verify(t *testing.T, output string, failed failure) {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join("Language", "expect.txt"))
+	require.NoError(t, err)
+	actual, message, ok := strings.Cut(output, "---\n")
+	require.True(t, ok, output)
+	require.Equal(t, bits(t, string(data)), actual)
+	line := strings.Split(strings.TrimSuffix(message, "\n"), "\n")
+	require.Len(t, line, len(failed.Case)+1)
+	require.Equal(t, "正確的內容\t接受", line[0])
+
+	for i, itor := range failed.Case {
+		name, reason, _ := strings.Cut(line[i+1], "\t")
+		require.Equal(t, itor.Name, name)
+		require.True(t, strings.HasPrefix(reason, "拒絕 "), "%s: %s", name, reason)
+		require.Contains(t, reason, "sample.json", name)
+		require.Contains(t, reason, itor.Expected, name)
 	} // for
 }
 

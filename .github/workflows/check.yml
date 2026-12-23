@@ -35,6 +35,10 @@ jobs:
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
+      - uses: actions/setup-dotnet@v6 # 各語言的測試只在 Linux 執行
+        if: runner.os == 'Linux'
+        with:
+          dotnet-version: 10.0.x
       - run: go test ./...
 
   compile:

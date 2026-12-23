@@ -21,7 +21,7 @@ Sheeter 是命令列工具，把 Excel 表格轉成 JSON 資料與 Go 程式碼�
 | `Design/` | 設計文件 |
 | `Source/cmd/sheeter/` | 命令、旗標與畫面 |
 | `Source/internal/` | 各步驟的套件，分工見 `Design/2.0.系統架構.md`「套件」 |
-| `Test/` | 執行整個程式的測試，案例在 `Test/Case/` |
+| `Test/` | 執行整個程式的測試，案例在 `Test/Case/`，各語言程式碼的測試在 `Test/Language/` |
 | `Example/` | 可以直接執行的範例，改變行為後要重新產生 |
 | `Tool/` | 發布用的程式 |
 | `Output/` | 編譯出的執行檔，不進 Git |
