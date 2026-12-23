@@ -1,0 +1,7 @@
+rule: 1.0.表格規則#表格輸出到哪一組
+stdout: |
+  ✓ 2 張表格，2 筆資料，更新 3 個檔案（0.00 秒）
+
+    server/.sheeter
+    server/card.json
+    server/drop.json

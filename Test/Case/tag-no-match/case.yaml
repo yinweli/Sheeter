@@ -1,4 +1,4 @@
-rule: 1.1.命令與設定#設定檔
+rule: 1.1.命令與設定#設定檔的錯誤
 command: [build, --tag, b]
 exit: 1
 stdout: ""

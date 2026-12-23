@@ -1,0 +1,9 @@
+rule: 1.1.命令與設定#命令
+command: [build, --tag, S]
+exit: 1
+stdout: ""
+stderr: |
+  ✗ 1 個錯誤
+
+    sheeter.yaml
+      設定檔有兩組以上的輸出，不可使用 --tag

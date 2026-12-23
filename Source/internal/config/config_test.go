@@ -105,8 +105,8 @@ func TestLoadFailed(t *testing.T) {
 			{Row: 8, Message: "第 3 組輸出（標籤「C-」）：設定「tag」重複"},
 		}},
 		{"兩組使用相同的目錄", "source: [a]\noutput:\n  - {tag: S, data: x, go: y}\n  - {tag: C, data: ./X/, csharp: y}\n", "", []report.Issue{
-			{Row: 4, Message: "第 2 組輸出的「csharp」與第 1 組輸出的「go」不可是同一個目錄"},
-			{Row: 4, Message: "第 2 組輸出的「data」與第 1 組輸出的「data」不可是同一個目錄"},
+			{Row: 4, Message: "第 2 組輸出（標籤「C」）的「csharp」與第 1 組輸出（標籤「S」）的「go」不可是同一個目錄"},
+			{Row: 4, Message: "第 2 組輸出（標籤「C」）的「data」與第 1 組輸出（標籤「S」）的「data」不可是同一個目錄"},
 		}},
 		{"兩組以上使用旗標", "source: [a]\noutput:\n  - {tag: S, data: x}\n  - {tag: C, data: y}\n", "G", []report.Issue{{Message: "設定檔有兩組以上的輸出，不可使用 --tag"}}},
 		{"相同的目錄", valid + "code: ./Out/\n", "", []report.Issue{{Message: "「code」與「data」不可是同一個目錄"}}},

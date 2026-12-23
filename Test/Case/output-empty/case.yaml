@@ -1,0 +1,8 @@
+rule: 1.1.命令與設定#設定檔的錯誤
+exit: 1
+stdout: ""
+stderr: |
+  ✗ 1 個錯誤
+
+    sheeter.yaml › 第 2 行
+      設定「output」必須是清單，而且至少有一項

@@ -1,0 +1,5 @@
+source: [gamedata]
+tag: B
+data: data
+go: go/sheeter
+csharp: csharp/Sheet

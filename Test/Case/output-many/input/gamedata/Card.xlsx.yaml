@@ -1,0 +1,7 @@
+- sheet: Card
+  row:
+    - ["", "", SC, S, C]
+    - ["", int, string, "int>Drop", string]
+    - ["", ID, Name, DropID, Icon]
+    - ["", 編號, 名稱, 掉落, 圖示]
+    - ["", 101, 招牌定食, 7, card_101]

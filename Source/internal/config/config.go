@@ -145,7 +145,7 @@ func (this *Config) Shared() []report.Issue {
 			} // if
 
 			line := this.Output[itor.index].Line
-			message := fmt.Sprintf("第 %d 組輸出的「%s」與第 %d 組輸出的「%s」不可是同一個目錄", itor.index+1, itor.name, other.index+1, other.name)
+			message := fmt.Sprintf("%s的「%s」與%s的「%s」不可是同一個目錄", this.Name(itor.index), itor.name, this.Name(other.index), other.name)
 
 			if line == 0 { // 寫在最外層時沒有組別
 				message = fmt.Sprintf("「%s」與「%s」不可是同一個目錄", other.name, itor.name)

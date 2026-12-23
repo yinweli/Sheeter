@@ -1,0 +1,8 @@
+rule: 1.1.命令與設定#輸出
+exit: 1
+stdout: ""
+stderr: |
+  ✗ 1 個錯誤
+
+    sheeter.yaml › 第 5 行
+      「code」與「go」相同，不可同時使用

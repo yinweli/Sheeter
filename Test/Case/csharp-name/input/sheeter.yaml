@@ -1,0 +1,8 @@
+source: [gamedata]
+output:
+  - tag: S
+    data: server/sheetdata
+    go: server/sheet
+  - tag: C
+    data: client/SheetData
+    csharp: client/Sheet
