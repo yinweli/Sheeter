@@ -35,6 +35,7 @@ linters:
         - all
         - -S1002 # false 必須明確比較
         - -ST1000 # 套件註解不強制
+        - -ST1005 # 錯誤訊息直接顯示給使用者
         - -ST1006 # 接收者固定使用 this
     whitespace:
       multi-if: false
