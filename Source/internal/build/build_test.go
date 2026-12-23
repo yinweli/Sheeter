@@ -225,6 +225,18 @@ func TestRunLanguage(t *testing.T) {
 	}, result.Issue)
 }
 
+// TestRunLanguageName 測試表格與欄位的名稱都有錯時, 不會因為都是空字串而回報同名
+func TestRunLanguageName(t *testing.T) {
+	root := project(t, "source: [gamedata]\ntag: B\ndata: data\ncsharp: code\n", map[string][]workbook.Sheet{
+		"技能": {{Name: "Skill", Row: [][]any{{nil, nil, "B"}, {nil, "int", "int"}, {nil, "ID", "費用"}}}},
+	})
+	result := Run(Option{Config: filepath.Join(root, "sheeter.yaml")}, true)
+	require.Equal(t, []report.Issue{
+		{File: "gamedata/技能.xlsx", Message: "檔名只能使用英文字母、數字與底線，並以英文字母開頭"},
+		{File: "gamedata/技能.xlsx", Sheet: "Skill", Row: 3, Column: 3, Message: "名稱「費用」只能使用英文字母、數字與底線，並以英文字母開頭"},
+	}, result.Issue)
+}
+
 // TestLanguage 確認設定檔的每種語言都能產生程式碼
 func TestLanguage(t *testing.T) {
 	for _, itor := range config.Language {

@@ -121,10 +121,11 @@ source:           # 要讀取的 Excel 檔案或目錄
 tag: B            # 要輸出的標籤
 data: sheetdata   # JSON 的輸出目錄
 go: sheet         # Go 程式碼的輸出目錄，不需要時省略
-csharp: Sheet     # C# 程式碼的輸出目錄，不需要時省略
+csharp: csharp    # C# 程式碼的輸出目錄，不需要時省略
 ```
 
 - 路徑以設定檔所在的目錄為準，`/` 與 `\` 在各平台都能使用。
+- 每個輸出目錄都要不同，只有大小寫不同時視為相同。
 - 標籤的每個字母各自獨立，欄位有任一個相同的字母就會輸出。例如 `tag: BS` 會輸出標籤是 `B`、`S` 或 `BC` 的欄位。
 - 輸出目錄由 Sheeter 管理。表格刪除後，它之前產生的檔案也會刪除。清單記錄在目錄中的 `.sheeter`，請一起提交到 Git。
 
@@ -197,22 +198,28 @@ for _, id := range data.Guest.Keys() {  // 編號由小到大
 .NET 專案先安裝 `Newtonsoft.Json`，再從目錄載入：
 
 ```csharp
+using System;
 using System.IO;
 using SheeterData;
 
 var data = Sheeter.Load(name => File.ReadAllText(Path.Combine("sheetdata", name)));
 var card = data.Card.Get(101);              // 沒有這個編號時是 null
-var skill = data.Skill.Get(card.SkillID);   // 取得引用的資料
+var skill = data.Skill.Get(card!.SkillID);  // 取得引用的資料
+Console.WriteLine(card.Name + " " + skill!.Name);
 
 foreach (var id in data.Guest.Keys())       // 編號由小到大
 {
-    Console.WriteLine(data.Guest.Get(id).Name);
+    Console.WriteLine(data.Guest.Get(id)!.Name);
 }
 ```
 
 Unity 專案在 Package Manager 選擇 Install package by name，安裝 `com.unity.nuget.newtonsoft-json`。JSON 輸出到 `Assets/Resources/SheetData` 時：
 
 ```csharp
+using System.IO;
+using SheeterData;
+using UnityEngine;
+
 var data = Sheeter.Load(name =>
     Resources.Load<TextAsset>("SheetData/" + Path.GetFileNameWithoutExtension(name)).text);
 ```

@@ -295,3 +295,16 @@ output:
 	require.Empty(t, issue)
 	require.Equal(t, "G", result.Output[0].Tag)
 }
+
+// TestLoadOutputAlias 測試使用別名時, 錯誤指出使用的位置, 不是定義的位置
+func TestLoadOutputAlias(t *testing.T) {
+	path := write(t, t.TempDir(), "sheeter.yaml", "source: [a]\noutput:\n  - &group\n    tag: &tag S!\n    data: x\n  - *group\n  - tag: *tag\n    data: y\n")
+	_, issue := Load(path, "")
+	report.Sort(issue)
+	require.Equal(t, []report.Issue{
+		{File: "sheeter.yaml", Row: 4, Message: "第 1 組輸出（標籤「S!」）：標籤「S!」只能使用英文字母與數字"},
+		{File: "sheeter.yaml", Row: 4, Message: "第 2 組輸出（標籤「S!」）：標籤「S!」只能使用英文字母與數字"},
+		{File: "sheeter.yaml", Row: 6, Message: "第 2 組輸出（標籤「S!」）的「data」與第 1 組輸出（標籤「S!」）的「data」不可是同一個目錄"},
+		{File: "sheeter.yaml", Row: 7, Message: "第 3 組輸出（標籤「S!」）：標籤「S!」只能使用英文字母與數字"},
+	}, issue)
+}

@@ -46,4 +46,7 @@ case:
   - {name: 陣列的元素是文字, old: "[1]", new: '["1"]'}
   - {name: 多出欄位, old: '"Count": 2', new: '"Count": 2, "Cost": 1', expected: Cost}
   - {name: 缺少欄位, old: '"Count": 2, ', new: "", expected: Count}
+  - name: 第二筆資料缺少欄位
+    content: '{"1": {"ID": 1, "Count": 2, "Big": 3, "Rate": 0.5, "Far": 0.25, "Flag": true, "Text": "a", "List": [1]}, "2": {"ID": 2, "Big": 3, "Rate": 0.5, "Far": 0.25, "Flag": true, "Text": "a", "List": [1]}}'
+    expected: Count
   - {name: 欄位的大小寫不同, old: '"Count"', new: '"count"', expected: ount}

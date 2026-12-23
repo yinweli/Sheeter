@@ -394,10 +394,12 @@ func groupName(index int, tag string) string {
 	return fmt.Sprintf("第 %d 組輸出（標籤「%s」）", index+1, tag)
 }
 
-// follow 取得別名指向的內容
+// follow 取得別名指向的內容; 行號是使用別名的位置, 不是定義的位置
 func follow(node *yaml.Node) *yaml.Node {
 	if node.Kind == yaml.AliasNode {
-		return node.Alias
+		result := *node.Alias
+		result.Line = node.Line
+		return &result
 	} // if
 
 	return node

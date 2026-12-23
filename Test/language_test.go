@@ -27,6 +27,9 @@ var conflict = []string{
 	"Newtonsoft", "Object", "ReferenceEquals", "Result", "SheeterData", "Slices", "String", "System", "T", "ToString", "Type",
 }
 
+// dotnet 執行 dotnet 時的環境變數; 後兩項避免留下背景程式
+var dotnet = []string{"DOTNET_CLI_TELEMETRY_OPTOUT=1", "DOTNET_NOLOGO=1", "MSBUILDDISABLENODEREUSE=1", "UseSharedCompilation=false"}
+
 // field 容易衝突的欄位名稱
 var field = []string{
 	"Class", "Compare", "Data", "Equals", "Error", "Exist", "Field", "File", "FileName", "Finalize", "Get", "GetHashCode", "GetType", "Item", "Json",
@@ -81,8 +84,7 @@ func TestLanguage(t *testing.T) {
 
 				execute := exec.CommandContext(t.Context(), command[0], command[1:]...)
 				execute.Dir = filepath.Join(root, itor.name)
-				execute.Env = append(os.Environ(), "GOFLAGS=", "GOWORK=off", "DOTNET_CLI_TELEMETRY_OPTOUT=1", "DOTNET_NOLOGO=1",
-					"MSBUILDDISABLENODEREUSE=1", "UseSharedCompilation=false") // 不留下背景程式
+				execute.Env = append(append(os.Environ(), "GOFLAGS=", "GOWORK=off"), dotnet...)
 				stderr := &strings.Builder{}
 				execute.Stderr = stderr
 				result, err := execute.Output()

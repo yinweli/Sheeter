@@ -23,7 +23,7 @@ v4.0.0 的設定檔不需要修改，`code` 仍可使用，產生的檔案也相
 先依 v4.0.0 的「從 v3 升級」修改表格與設定檔，再修改載入資料的程式碼：
 
 1. 命名空間改為 `SheeterData`。
-2. 以 `Sheeter.Load` 取代 v3 的載入方式，並以 `Get` 取得資料，沒有這個索引時是 `null`。用法見 [README](README.md#c-與-unity)。
+2. 以 `Sheeter.Load` 取代 v3 的載入方式，並以 `Get` 取得資料，沒有這個索引時是 `null`。用法見 [README](https://github.com/yinweli/Sheeter/blob/v4.1.0/README.md#c-與-unity)。
 3. 刪除 v3 產生的 C# 檔案。
 
 ## v4.0.0（2026-12-23）

@@ -2,7 +2,9 @@ package test
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -75,4 +77,53 @@ func TestExample(t *testing.T) {
 	require.Equal(t, "上菜", data.Skill.Get(card.SkillID).Name)
 	require.Nil(t, data.Card.Get(999))
 	require.Equal(t, []int32{101, 102, 103}, data.Card.Keys())
+}
+
+// TestReadme 測試 README.md 的設定檔與 C# 範例可以直接使用
+func TestReadme(t *testing.T) {
+	path, err := program()
+	require.NoError(t, err)
+	data, err := os.ReadFile("../README.md")
+	require.NoError(t, err)
+	block := func(language, prefix string) (result []string) {
+		for _, itor := range strings.Split(strings.ReplaceAll(string(data), "\r\n", "\n"), "```"+language+"\n")[1:] {
+			if text, _, _ := strings.Cut(itor, "```"); strings.HasPrefix(text, prefix) {
+				result = append(result, text)
+			} // if
+		} // for
+
+		return result
+	}
+	prepare := func(t *testing.T, setting string) string {
+		root := t.TempDir()
+		require.NoError(t, os.CopyFS(filepath.Join(root, "gamedata"), os.DirFS("../Example/gamedata")))
+		require.NoError(t, os.WriteFile(filepath.Join(root, "sheeter.yaml"), []byte(setting), 0o600))
+		code, stdout, stderr := run(t, path, root, testcase{Command: []string{"build"}})
+		require.Equal(t, 0, code, stdout+stderr)
+		return root
+	}
+	setting := block("yaml", "source:")
+	require.Len(t, setting, 2)
+
+	for _, itor := range setting {
+		prepare(t, regexp.MustCompile(`tag: \w+`).ReplaceAllString(itor, "tag: B")) // 範例的表格只有標籤 B
+	} // for
+
+	t.Run("csharp", func(t *testing.T) {
+		require.NoError(t, ready(t, "dotnet"))
+		code := block("csharp", "using System;")
+		require.Len(t, code, 1)
+		root := prepare(t, "source: [gamedata]\ntag: B\ndata: sheetdata\ncsharp: csharp/Sheet\n")
+		install(t, filepath.Join("Language", "csharp", "Program"), filepath.Join(root, "csharp", "Program"))
+		require.NoError(t, os.Remove(filepath.Join(root, "csharp", "Program", "Dump.cs")))
+		require.NoError(t, os.WriteFile(filepath.Join(root, "csharp", "Program", "Program.cs"), []byte(code[0]), 0o600))
+
+		for _, itor := range [][]string{{"build", "csharp/Program", "--nologo", "-v", "q", "-o", "Output", "-p:Nullable=enable"}, {"Output/Program.dll"}} {
+			command := exec.CommandContext(t.Context(), "dotnet", itor...)
+			command.Dir = root
+			command.Env = append(os.Environ(), dotnet...)
+			output, err := command.CombinedOutput()
+			require.NoError(t, err, string(output))
+		} // for
+	})
 }

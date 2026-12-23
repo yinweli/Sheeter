@@ -71,6 +71,14 @@ func TestSelectMerge(t *testing.T) {
 	require.Equal(t, []report.Issue{at("A1", "", "不可使用合併儲存格")}, issue)
 }
 
+// TestSelectCovered 測試索引欄的標籤被合併儲存格蓋住時, 只回報合併儲存格
+func TestSelectCovered(t *testing.T) {
+	item := sheet("Card", [][]any{{"S"}, {nil, "int"}, {nil, "ID"}})
+	item.Merge = []excel.Range{{Top: 1, Left: 1, Bottom: 1, Right: 2}}
+	_, issue := Parse("Card.xlsx", item, "S", "C")
+	require.Equal(t, []report.Issue{at("A1", "", "不可使用合併儲存格")}, issue)
+}
+
 // TestSelectHidden 測試不輸出到任何一組的表格, 仍要檢查輸出欄, 索引欄與空白列
 func TestSelectHidden(t *testing.T) {
 	_, issue := Parse("Card.xlsx", sheet("Card", [][]any{
