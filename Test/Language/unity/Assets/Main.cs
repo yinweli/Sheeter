@@ -4,7 +4,7 @@ using System.Text;
 using Newtonsoft.Json.Linq;
 using UnityEngine;
 
-/// <summary>以產生的 C# 程式碼載入資料，並把結果寫到參數 -result 指定的檔案，沒有指定時是 persistentDataPath 的 result.txt</summary>
+/// <summary>以產生的 C# 程式碼載入資料，並把結果寫到參數 -result 指定的檔案</summary>
 public static class Main
 {
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
@@ -32,13 +32,8 @@ public static class Main
             result.Append(error);
         } // try
 
-        // 先寫到其他檔名, 讓等待的測試不會讀到一半的內容
         var argument = Environment.GetCommandLineArgs();
-        var index = Array.IndexOf(argument, "-result");
-        var path = index < 0 ? Path.Combine(Application.persistentDataPath, "result.txt") : argument[index + 1];
-        File.WriteAllText(path + ".tmp", result.ToString());
-        File.Delete(path);
-        File.Move(path + ".tmp", path);
+        File.WriteAllText(argument[Array.IndexOf(argument, "-result") + 1], result.ToString());
         Application.Quit(code);
     }
 }
