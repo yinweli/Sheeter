@@ -1,0 +1,17 @@
+rule: 1.1.命令與設定#check
+command: [check]
+env:
+  GITHUB_ACTIONS: "true"
+exit: 1
+stdout: |
+  ::error file=sheetdata/.sheeter::檔案不是最新的，請執行 sheeter build
+  ::error file=sheetdata/card.json::檔案不是最新的，請執行 sheeter build
+  ::error file=sheetdata/skill.json::檔案不是最新的，請執行 sheeter build
+  ::error file=sheetdata/stage.json::檔案不是最新的，請執行 sheeter build
+stderr: |
+  ✗ 4 個檔案不是最新的，請執行 sheeter build
+
+    sheetdata/.sheeter
+    sheetdata/card.json
+    sheetdata/skill.json
+    sheetdata/stage.json（應該刪除）

@@ -1,0 +1,14 @@
+rule: 1.1.命令與設定#錯誤
+exit: 1
+stdout: ""
+stderr: |
+  ✗ 3 個錯誤
+
+    gamedata/Card.xlsx › Card › D6   SkillID
+      找不到「305」，表格 Skill 沒有這個索引
+
+    gamedata/Card.xlsx › Card › E7   GuestID
+      找不到「9」，表格 Guest 沒有這個索引
+
+    gamedata/people/Guest.xlsx › Guest › C6   Patience
+      「三」不是數字

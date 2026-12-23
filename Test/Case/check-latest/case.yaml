@@ -1,0 +1,4 @@
+rule: 1.1.命令與設定#check
+command: [check]
+stdout: |
+  ✓ 3 張表格，5 筆資料，產生的檔案都是最新的（0.00 秒）

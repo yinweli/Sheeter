@@ -1,0 +1,145 @@
+package build
+
+import (
+	"os"
+	"path/filepath"
+	"runtime"
+	"testing"
+
+	"github.com/stretchr/testify/require"
+
+	"github.com/yinweli/Sheeter/v4/Source/internal/report"
+	"github.com/yinweli/Sheeter/v4/Test/workbook"
+)
+
+const setting = "source: [gamedata]\ntag: B\ncode: sheet\ndata: sheetdata\n"
+
+func TestRun(t *testing.T) {
+	root := project(t, setting, map[string][]workbook.Sheet{
+		"Card":  {card("Card", 311, 0), {Name: "_Note", Row: [][]any{{"筆記"}}}, {Name: "工作表1"}},
+		"Skill": {skill("Skill", 311)},
+	})
+	option := Option{Config: filepath.Join(root, "sheeter.yaml")}
+	result := Run(option, false)
+	require.Empty(t, result.Issue)
+	require.Equal(t, 2, result.Table)
+	require.Equal(t, 3, result.Record)
+	require.Len(t, result.Change, 2)
+	require.NoDirExists(t, filepath.Join(root, "sheet")) // 不寫入任何檔案
+	result = Run(option, true)
+	require.Empty(t, result.Issue)
+	require.Equal(t, []string{".sheeter", "card.go", "sheeter.go", "skill.go"}, result.Change[0].Write)
+	require.Equal(t, []string{".sheeter", "card.json", "skill.json"}, result.Change[1].Write)
+	require.FileExists(t, filepath.Join(root, "sheet", "card.go"))
+	result = Run(option, false)
+	require.True(t, result.Change[0].Empty())
+	require.True(t, result.Change[1].Empty())
+	result = Run(Option{Config: option.Config, Tag: "C"}, false)
+	require.Equal(t, []report.Issue{{File: "sheeter.yaml", Message: "所有表格都沒有欄位符合標籤「C」"}}, result.Issue)
+}
+
+func TestRunFailed(t *testing.T) {
+	testcase := []struct {
+		name     string
+		setting  string
+		book     map[string][]workbook.Sheet
+		expected []report.Issue
+	}{
+		{"設定檔有錯", "tag: B", nil, []report.Issue{{File: "sheeter.yaml", Message: "缺少設定「data」"}, {File: "sheeter.yaml", Message: "缺少設定「source」"}}},
+		{"只有空白的工作表", setting, map[string][]workbook.Sheet{"Card": {{Name: "Card"}}}, []report.Issue{{File: "sheeter.yaml", Message: "找不到任何表格"}}},
+		{"所有的錯誤一起回報", setting, map[string][]workbook.Sheet{"Card": {card("Card", 305, "三")}, "Skill": {skill("Skill", 311), skill("技 能", 1)}, "技能": {skill("A", 1), skill("B", 1)}}, []report.Issue{
+			{File: "gamedata/Card.xlsx", Sheet: "Card", Row: 5, Column: 3, Field: "SkillID", Message: "找不到「305」，表格 Skill 沒有這個索引"},
+			{File: "gamedata/Card.xlsx", Sheet: "Card", Row: 6, Column: 3, Field: "SkillID", Message: "「三」不是整數"},
+			{File: "gamedata/Skill.xlsx", Sheet: "技 能", Message: "工作表名稱只能使用英文字母、數字與底線"},
+			{File: "gamedata/技能.xlsx", Message: "檔名只能使用英文字母、數字與底線，並以英文字母開頭"},
+		}},
+	}
+
+	for _, itor := range testcase {
+		t.Run(itor.name, func(t *testing.T) {
+			root := project(t, itor.setting, itor.book)
+			result := Run(Option{Config: filepath.Join(root, "sheeter.yaml")}, true)
+			require.Equal(t, itor.expected, result.Issue)
+			require.False(t, result.Unreadable)
+			require.NoDirExists(t, filepath.Join(root, "sheetdata"))
+		})
+	} // for
+}
+
+func TestRunUnreadable(t *testing.T) {
+	root := project(t, setting, map[string][]workbook.Sheet{"Card": {card("Card", 311, 0)}})
+	require.NoError(t, os.WriteFile(filepath.Join(root, "gamedata", "Skill.xlsx"), nil, 0o600))
+	result := Run(Option{Config: filepath.Join(root, "sheeter.yaml")}, true)
+	require.True(t, result.Unreadable)
+	require.Len(t, result.Issue, 1) // 不回報找不到表格 Skill
+	require.Equal(t, "gamedata/Skill.xlsx", result.Issue[0].File)
+	require.Contains(t, result.Issue[0].Message, "檔案已損壞")
+}
+
+// TestRunOutput 測試任一個輸出目錄有錯時, 另一個也不寫入
+func TestRunOutput(t *testing.T) {
+	root := project(t, setting, map[string][]workbook.Sheet{"Skill": {skill("Skill", 311)}})
+	require.NoError(t, os.MkdirAll(filepath.Join(root, "sheetdata"), 0o750))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "sheetdata", "skill.json"), []byte("企劃的檔案"), 0o600))
+	result := Run(Option{Config: filepath.Join(root, "sheeter.yaml")}, true)
+	require.Equal(t, []report.Issue{{File: "sheetdata", Message: "skill.json 已經存在，而且不是 Sheeter 產生的，請先移走"}}, result.Issue)
+	require.NoDirExists(t, filepath.Join(root, "sheet"))
+}
+
+func project(t *testing.T, setting string, book map[string][]workbook.Sheet) string {
+	t.Helper()
+	root := t.TempDir()
+	require.NoError(t, os.MkdirAll(filepath.Join(root, "gamedata"), 0o750))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "sheeter.yaml"), []byte(setting), 0o600))
+
+	for k, v := range book {
+		require.NoError(t, workbook.Write(filepath.Join(root, "gamedata", k+".xlsx"), v))
+	} // for
+
+	return root
+}
+
+func card(name string, skill ...any) workbook.Sheet {
+	row := [][]any{{nil, nil, "B"}, {nil, "int", "int>Skill"}, {nil, "ID", "SkillID"}, {nil, "編號", "技能"}}
+
+	for i, itor := range skill {
+		row = append(row, []any{nil, 101 + i, itor})
+	} // for
+
+	return workbook.Sheet{Name: name, Row: row}
+}
+
+func skill(name string, id int) workbook.Sheet {
+	return workbook.Sheet{Name: name, Row: [][]any{{nil, nil, "B"}, {nil, "int", "string"}, {nil, "ID", "Name"}, {nil, "編號", "名稱"}, {nil, id, "重擊"}}}
+}
+
+// TestRunShared 測試輸出目錄建立後才發現是同一個目錄; Windows 會忽略檔名結尾的點
+func TestRunShared(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("只有 Windows 會忽略檔名結尾的點")
+	} // if
+
+	root := project(t, "source: [gamedata]\ntag: B\ncode: out.\ndata: out\n", map[string][]workbook.Sheet{"Skill": {skill("Skill", 311)}})
+
+	for range 2 {
+		result := Run(Option{Config: filepath.Join(root, "sheeter.yaml")}, true)
+		require.Equal(t, []report.Issue{{File: "sheeter.yaml", Message: "「code」與「data」不可是同一個目錄"}}, result.Issue)
+		require.NoFileExists(t, filepath.Join(root, "out", "skill.json"))
+	} // for
+}
+
+func TestRunForeign(t *testing.T) {
+	root := project(t, setting, map[string][]workbook.Sheet{"Skill": {skill("Skill", 311)}})
+
+	for _, itor := range []string{"sheetdata/skill.json", "sheet/skill.go", "sheet/sheeter.go"} {
+		require.NoError(t, os.MkdirAll(filepath.Join(root, filepath.Dir(itor)), 0o750))
+		require.NoError(t, os.WriteFile(filepath.Join(root, itor), []byte("別人的檔案"), 0o600))
+	} // for
+
+	result := Run(Option{Config: filepath.Join(root, "sheeter.yaml")}, true)
+	require.Equal(t, []report.Issue{
+		{File: "sheet", Message: "sheeter.go 已經存在，而且不是 Sheeter 產生的，請先移走"},
+		{File: "sheet", Message: "skill.go 已經存在，而且不是 Sheeter 產生的，請先移走"},
+		{File: "sheetdata", Message: "skill.json 已經存在，而且不是 Sheeter 產生的，請先移走"},
+	}, result.Issue)
+}

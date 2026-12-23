@@ -2,10 +2,28 @@ package main
 
 import (
 	"bytes"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/require"
+
+	"github.com/yinweli/Sheeter/v4/Source/internal/build"
+	"github.com/yinweli/Sheeter/v4/Test/workbook"
 )
+
+// TestMain 設定環境變數時, 執行檔扮演遊戲專案的檢查程式
+func TestMain(m *testing.M) {
+	if os.Getenv("SHEETER_TEST_AFTER") == "" {
+		os.Exit(m.Run())
+	} // if
+
+	_, _ = os.Stdout.WriteString("檢查技能") // 結尾沒有換行
+
+	if os.Args[1] == "fail" {
+		os.Exit(3)
+	} // if
+}
 
 func TestRun(t *testing.T) {
 	testcase := []struct {
@@ -19,6 +37,14 @@ func TestRun(t *testing.T) {
 		{"說明", []string{"--help"}, 0, "用法", ""},
 		{"版本", []string{"version"}, 0, "sheeter ", ""},
 		{"打錯命令", []string{"biuld"}, 1, "", "沒有「biuld」這個命令"},
+		{"build 的說明", []string{"build", "--help"}, 0, "sheeter build --config", ""},
+		{"check 的說明", []string{"check", "-h"}, 0, "sheeter check --config", ""},
+		{"version 的說明", []string{"version", "--help"}, 0, "顯示 Sheeter 的版本", ""},
+		{"打錯旗標", []string{"build", "--tags", "B"}, 1, "", "不認得的旗標「--tags」"},
+		{"version 沒有旗標", []string{"version", "--tag", "B"}, 1, "", "不認得的旗標「--tag」"},
+		{"旗標沒有內容", []string{"build", "--tag"}, 1, "", "旗標「--tag」需要內容"},
+		{"旗標接著另一個旗標", []string{"build", "--tag", "--config", "a"}, 1, "", "旗標「--tag」需要內容"},
+		{"多餘的參數", []string{"build", "game"}, 1, "", "不認得的參數「game」"},
 	}
 
 	for _, itor := range testcase {
@@ -41,4 +67,59 @@ func requireOutput(t *testing.T, expected, actual string) {
 	} // if
 
 	require.Contains(t, actual, expected)
+}
+
+func TestParse(t *testing.T) {
+	for _, itor := range [][]string{{"--config", "a b/sheeter.yaml", "--tag", "BS"}, {"--tag=BS", "--config=a b/sheeter.yaml"}} {
+		option, help, err := parse("build", itor)
+		require.NoError(t, err)
+		require.False(t, help)
+		require.Equal(t, build.Option{Config: "a b/sheeter.yaml", Tag: "BS"}, option)
+	} // for
+
+	option, _, err := parse("build", nil)
+	require.NoError(t, err)
+	require.Equal(t, build.Option{Config: "sheeter.yaml"}, option)
+}
+
+// TestAfter 測試後續檢查失敗時, 結束碼一定是 1
+func TestAfter(t *testing.T) {
+	t.Setenv("SHEETER_TEST_AFTER", "1")
+	t.Setenv("GITHUB_ACTIONS", "true")
+	self, err := os.Executable()
+	require.NoError(t, err)
+	root := t.TempDir()
+	t.Setenv("GITHUB_WORKSPACE", root)
+	require.NoError(t, workbook.Write(filepath.Join(root, "Skill.xlsx"), []workbook.Sheet{{Name: "Skill", Row: [][]any{{nil, nil, "B"}, {nil, "int", "int"}, {nil, "ID", "Cost"}, {nil}, {nil, 311, 1}}}}))
+	path := filepath.Join(root, "sheeter.yaml")
+	call := func(command, argument string) (code int, stdout, stderr string) {
+		require.NoError(t, os.WriteFile(path, []byte("source: [.]\ntag: B\ndata: sheetdata\nafter: ['"+self+"', "+argument+"]\n"), 0o600))
+		output, failed := &bytes.Buffer{}, &bytes.Buffer{}
+		code = run([]string{command, "--config", path}, output, failed)
+		return code, output.String(), failed.String()
+	}
+
+	code, stdout, stderr := call("build", "ok")
+	require.Zero(t, code)
+	require.Contains(t, stdout, "檢查技能")
+	require.Empty(t, stderr)
+	code, stdout, stderr = call("build", "fail")
+	require.Equal(t, 1, code)
+	require.Contains(t, stdout, "檢查技能\n::error::後續檢查失敗，檔案已經更新（結束碼 3）\n") // 註記必須在行首
+	require.Equal(t, "\n✗ 後續檢查失敗，檔案已經更新（結束碼 3）\n", stderr)
+	code, _, stderr = call("check", "fail")
+	require.Equal(t, 1, code)
+	require.Equal(t, "\n✗ 後續檢查失敗（結束碼 3）\n", stderr)
+}
+
+// TestGitHubWorkspace 測試註記的路徑以專案根目錄為準, 不是目前目錄
+func TestGitHubWorkspace(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("GITHUB_ACTIONS", "true")
+	t.Setenv("GITHUB_WORKSPACE", root)
+	require.NoError(t, os.Mkdir(filepath.Join(root, "game"), 0o750))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "game", "sheeter.yaml"), []byte("source: [none]\ntag: B\ndata: sheetdata\n"), 0o600))
+	stdout := &bytes.Buffer{}
+	require.Equal(t, 1, run([]string{"build", "--config", filepath.Join(root, "game", "sheeter.yaml")}, stdout, &bytes.Buffer{}))
+	require.Equal(t, "::error file=game/none::找不到檔案或目錄，請確認設定檔的「source」\n", stdout.String())
 }

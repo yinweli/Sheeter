@@ -1,0 +1,7 @@
+- sheet: Skill
+  row:
+    - ["", "", B, C]
+    - ["", int, string, float]
+    - ["", ID, Name, Rate]
+    - ["", 編號, 名稱, 機率]
+    - ["", 311, 上菜, 0.5]

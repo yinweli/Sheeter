@@ -1,0 +1,9 @@
+rule: 1.1.命令與設定#設定檔
+command: [build, --tag, b]
+exit: 1
+stdout: ""
+stderr: |
+  ✗ 1 個錯誤
+
+    sheeter.yaml
+      所有表格都沒有欄位符合標籤「b」

@@ -1,0 +1,65 @@
+package game
+
+import (
+	"os"
+	"reflect"
+	"strings"
+	"testing"
+	"testing/fstest"
+
+	"game/sheeter"
+)
+
+func TestLoad(t *testing.T) {
+	data, err := sheeter.Load(os.DirFS("data"))
+
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if actual := data.Card.Get(2); reflect.DeepEqual(actual, &sheeter.Card{ID: 2, Name: "\"<b>\\&\n招牌", Effect: []int32{}, Rate: 0.1}) == false {
+		t.Fatalf("%+v", actual)
+	}
+
+	if data.Card.Get(3) != nil {
+		t.Fatal("不存在的索引必須是 nil")
+	}
+
+	if actual := data.Card.Keys(); reflect.DeepEqual(actual, []int32{2, 10, 100}) == false {
+		t.Fatal(actual)
+	}
+
+	if actual := data.GameSetting.Get("start").Value; actual != 9007199254740993 {
+		t.Fatal(actual)
+	}
+
+	if actual := data.GameSetting.Keys(); reflect.DeepEqual(actual, []string{"End", "start"}) == false {
+		t.Fatal(actual)
+	}
+}
+
+func TestLoadFailed(t *testing.T) {
+	setting := `{"a": {"ID": "a", "Value": 1}}`
+
+	for _, itor := range []struct{ name, card, expected string }{
+		{"多出欄位", `{"1": {"ID": 1, "Name": "", "Effect": [], "Rate": 0, "Cost": 1}}`, "Cost"},
+		{"缺少欄位", `{"1": {"ID": 1, "Name": "", "Effect": []}}`, "Rate"},
+		{"大小寫不同", `{"1": {"Id": 1, "Name": "", "Effect": [], "Rate": 0}}`, "ID"},
+		{"型別不同", `{"1": {"ID": 1, "Name": 1, "Effect": [], "Rate": 0}}`, "Name"},
+		{"欄位是 null", `{"1": {"ID": 1, "Name": null, "Effect": [], "Rate": 0}}`, "Name"},
+		{"資料是 null", `{"1": null}`, "ID"},
+		{"檔案是 null", `null`, ""},
+		{"格式錯誤", `{`, ""},
+		{"索引錯誤", `{"a": {"ID": 1, "Name": "", "Effect": [], "Rate": 0}}`, ""},
+	} {
+		_, err := sheeter.Load(fstest.MapFS{"card.json": {Data: []byte(itor.card)}, "gameSetting.json": {Data: []byte(setting)}})
+
+		if err == nil || strings.Contains(err.Error(), "card.json") == false || strings.Contains(err.Error(), itor.expected) == false {
+			t.Errorf("%s: %v", itor.name, err)
+		}
+	}
+
+	if _, err := sheeter.Load(fstest.MapFS{"card.json": {Data: []byte(`{}`)}}); err == nil || strings.Contains(err.Error(), "gameSetting.json") == false {
+		t.Errorf("缺少檔案: %v", err)
+	}
+}

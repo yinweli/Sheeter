@@ -14,7 +14,7 @@ import (
 
 // Sheet 工作表
 //
-// 儲存格可以是 nil, string, int, float64, bool 或 Cell; nil 與空字串不產生儲存格
+// 儲存格可以是 nil, string, int, float64, bool, Cell 或內容與 Cell 相同的 map; nil 與空字串不產生儲存格
 type Sheet struct {
 	Name  string   `yaml:"sheet"`
 	Row   [][]any  `yaml:"row"`
@@ -156,11 +156,24 @@ func (this *builder) sheet(sheet Sheet) (result string, err error) {
 
 // cell 產生儲存格
 func (this *builder) cell(reference string, value any) (result string, err error) {
-	cell, ok := value.(Cell)
+	cell := Cell{Value: value}
 
-	if ok == false {
-		cell = Cell{Value: value}
-	} // if
+	switch v := value.(type) {
+	case Cell:
+		cell = v
+
+	case map[string]any: // 由 YAML 讀取的 Cell
+		cell = Cell{Value: v["value"]}
+		text := map[string]*string{"format": &cell.Format, "formula": &cell.Formula, "error": &cell.Error}
+
+		for k, itor := range v {
+			if target, ok := text[k]; ok {
+				*target = fmt.Sprint(itor)
+			} else if k != "value" {
+				return "", fmt.Errorf("不認得的項目 %s", k)
+			} // if
+		} // for
+	} // switch
 
 	if (cell.Value == nil || cell.Value == "") && cell.Formula == "" && cell.Error == "" && cell.Format == "" {
 		return "", nil

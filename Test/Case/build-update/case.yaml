@@ -1,0 +1,7 @@
+rule: 1.2.輸出#清理
+stdout: |
+  ✓ 1 張表格，1 筆資料，更新 2 個檔案，刪除 1 個檔案（0.00 秒）
+
+    sheetdata/.sheeter
+    sheetdata/skill.json
+    sheetdata/card.json（已刪除）

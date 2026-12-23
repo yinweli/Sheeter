@@ -1,0 +1,13 @@
+rule: 1.2.輸出#輸出
+stdout: |
+  ✓ 3 張表格，5 筆資料，更新 9 個檔案（0.00 秒）
+
+    sheet/.sheeter
+    sheet/card.go
+    sheet/guest.go
+    sheet/sheeter.go
+    sheet/skill.go
+    sheetdata/.sheeter
+    sheetdata/card.json
+    sheetdata/guest.json
+    sheetdata/skill.json
