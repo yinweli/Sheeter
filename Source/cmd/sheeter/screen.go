@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"os"
@@ -10,22 +11,45 @@ import (
 
 	"github.com/yinweli/Sheeter/v4/Source/internal/build"
 	"github.com/yinweli/Sheeter/v4/Source/internal/report"
+	"github.com/yinweli/Sheeter/v4/Source/internal/watch"
 )
 
 // screen 執行命令並顯示結果
 type screen struct {
 	stdout io.Writer
 	stderr io.Writer
+	stamp  string // 顯示在結果前面的時間, 只有 watch 使用
 }
 
 // execute 執行 build 或 check, 回傳結束碼
-func (this *screen) execute(option build.Option, write bool) int {
-	start := time.Now()
-	result := build.Run(option, write)
-	second := time.Since(start).Seconds()
+func (this *screen) execute(ctx context.Context, option build.Option, write bool) int {
+	return this.show(ctx, option, build.Run(option, write), write)
+}
 
+// watch 監看到 ctx 結束; 每次只顯示最近一次的結果
+func (this *screen) watch(ctx context.Context, option build.Option) {
+	const title = "Sheeter 監看中，按 Ctrl+C 結束\n\n"
+	defer steady()()
+	_, _ = fmt.Fprint(this.stdout, wipe(this.stdout)+title)
+	watch.Run(ctx, option, func(result build.Result) {
+		_, _ = fmt.Fprint(this.stdout, wipe(this.stdout)+title)
+		this.stamp = time.Now().Format("15:04:05") + "  "
+		this.show(ctx, option, result, true)
+	})
+}
+
+// show 顯示結果, 成功時執行後續檢查, 回傳結束碼
+func (this *screen) show(ctx context.Context, option build.Option, result build.Result, write bool) (code int) {
 	if len(result.Issue) > 0 {
-		this.failed(fmt.Sprintf("%d 個錯誤", len(result.Issue)), report.Text(result.Issue))
+		title := fmt.Sprintf("%d 個錯誤", len(result.Issue))
+
+		if result.Partial {
+			title += "，檔案可能只更新了一部分"
+		} else if this.stamp != "" {
+			title += "，輸出仍是上一次成功的內容"
+		} // if
+
+		this.failed(title, report.Text(result.Issue))
 		this.github(option, result.Issue)
 		return 1
 	} // if
@@ -44,9 +68,18 @@ func (this *screen) execute(option build.Option, write bool) int {
 		return 1
 	} // if
 
-	this.success(result, write, second)
+	this.success(result, write)
 
-	if err := build.After(result.Config, this.stdout, this.stderr); err != nil {
+	if this.stamp != "" && len(result.Config.After) > 0 { // 執行很久時, 讓使用者知道還沒完成
+		_, _ = fmt.Fprint(this.stdout, "\n後續檢查執行中…\n")
+		defer func() {
+			if code == 0 && ctx.Err() == nil {
+				_, _ = fmt.Fprintf(this.stdout, "\n%s 後續檢查通過\n", paint(this.stdout, green, "✓"))
+			} // if
+		}()
+	} // if
+
+	if err := build.After(ctx, result.Config, this.stdout, this.stderr); err != nil && ctx.Err() == nil {
 		message := "後續檢查失敗"
 
 		if write {
@@ -69,7 +102,7 @@ func (this *screen) execute(option build.Option, write bool) int {
 }
 
 // success 顯示成功的摘要
-func (this *screen) success(result build.Result, write bool, second float64) {
+func (this *screen) success(result build.Result, write bool) {
 	update, remove := result.Path()
 	state := []string{}
 
@@ -87,7 +120,7 @@ func (this *screen) success(result build.Result, write bool, second float64) {
 		state = append(state, fmt.Sprintf("刪除 %d 個檔案", len(remove)))
 	} // if
 
-	_, _ = fmt.Fprintf(this.stdout, "%s %d 張表格，%d 筆資料，%s（%.2f 秒）\n", paint(this.stdout, green, "✓"), result.Table, result.Record, strings.Join(state, "，"), second)
+	_, _ = fmt.Fprintf(this.stdout, "%s %s%d 張表格，%d 筆資料，%s（%.2f 秒）\n", paint(this.stdout, green, "✓"), this.stamp, result.Table, result.Record, strings.Join(state, "，"), result.Elapsed.Seconds())
 
 	if text := list(update, remove, "（已刪除）"); text != "" {
 		_, _ = fmt.Fprintf(this.stdout, "\n%s", text)
@@ -96,7 +129,7 @@ func (this *screen) success(result build.Result, write bool, second float64) {
 
 // failed 顯示失敗的原因
 func (this *screen) failed(title, text string) {
-	_, _ = fmt.Fprintf(this.stderr, "%s %s\n", paint(this.stderr, red, "✗"), title)
+	_, _ = fmt.Fprintf(this.stderr, "%s %s%s\n", paint(this.stderr, red, "✗"), this.stamp, title)
 
 	if text != "" {
 		_, _ = fmt.Fprintf(this.stderr, "\n%s", text)

@@ -212,13 +212,16 @@ func disk(t *testing.T, directory string) map[string]string {
 
 // TestApplyResume 測試寫到一半失敗後, 不會把自己產生的檔案當成別人的
 func TestApplyResume(t *testing.T) {
-	directory := write(t, map[string]string{".sheeter": "skill.json\n", "skill.json": "1\n"})
+	directory := write(t, map[string]string{".sheeter": "gone.json\nskill.json\n", "skill.json": "1\n"})
 	change, err := Prepare(directory, file("card.json", "1\n", "skill.json", "2\n"))
 	require.NoError(t, err)
 	require.NoError(t, os.Remove(filepath.Join(directory, "skill.json")))
 	require.NoError(t, os.MkdirAll(filepath.Join(directory, "skill.json", "a"), 0o750)) // 讓第二個檔案寫入失敗
 	require.ErrorContains(t, change.Apply(), "無法寫入 skill.json")
 	require.FileExists(t, filepath.Join(directory, "card.json"))
+	data, err := os.ReadFile(filepath.Join(directory, ".sheeter"))
+	require.NoError(t, err)
+	require.Equal(t, "card.json\ngone.json\nskill.json\n", string(data)) // 記得舊的與新的檔名
 	require.NoError(t, os.RemoveAll(filepath.Join(directory, "skill.json")))
 	change, err = Prepare(directory, file("card.json", "3\n", "skill.json", "2\n"))
 	require.NoError(t, err)
@@ -262,4 +265,17 @@ func TestPrepareSensitive(t *testing.T) {
 	change, err := Prepare(directory, file("card.json", "1\n"))
 	require.NoError(t, err)
 	require.True(t, change.Empty())
+}
+
+// TestPrepareManifestCase 測試清單與磁碟只有大小寫不同; 檔名分大小寫的平台視為別人的檔案
+func TestPrepareManifestCase(t *testing.T) {
+	directory := write(t, map[string]string{".sheeter": "Old.json\n", "old.json": "1\n"})
+	change, err := Prepare(directory, file("card.json", "1\n"))
+	require.NoError(t, err)
+
+	if _, err = os.Stat(filepath.Join(directory, "OLD.JSON")); err == nil {
+		require.Equal(t, []string{"old.json"}, change.Delete)
+	} else {
+		require.Empty(t, change.Delete)
+	} // if
 }

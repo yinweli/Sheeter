@@ -19,6 +19,15 @@ func terminal(writer io.Writer) (file *os.File, ok bool) {
 	return file, ok && term.IsTerminal(int(file.Fd()))
 }
 
+// wipe 取得清除畫面的控制碼; 不支援時不清除
+func wipe(writer io.Writer) string {
+	if file, ok := terminal(writer); ok && enable(file) {
+		return "\x1b[2J\x1b[H"
+	} // if
+
+	return ""
+}
+
 // paint 加上顏色; 不是終端機或設定了 NO_COLOR 時不加
 func paint(writer io.Writer, color, text string) string {
 	if file, ok := terminal(writer); ok && os.Getenv("NO_COLOR") == "" && enable(file) {

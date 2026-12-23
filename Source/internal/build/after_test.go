@@ -36,20 +36,20 @@ func TestAfter(t *testing.T) {
 	directory := filepath.Join(t.TempDir(), "game")
 	require.NoError(t, os.MkdirAll(directory, 0o750))
 	stdout, stderr := &bytes.Buffer{}, &bytes.Buffer{}
-	require.NoError(t, After(&config.Config{Directory: directory}, stdout, stderr))
+	require.NoError(t, After(t.Context(), &config.Config{Directory: directory}, stdout, stderr))
 	require.Empty(t, stdout.String())
-	require.NoError(t, After(&config.Config{Directory: directory, After: []string{self, "a b", "*", "$HOME|", ""}}, stdout, stderr))
+	require.NoError(t, After(t.Context(), &config.Config{Directory: directory, After: []string{self, "a b", "*", "$HOME|", ""}}, stdout, stderr))
 	require.Equal(t, `game ["a b" "*" "$HOME|" ""] ""`+"\n", stdout.String())
 	require.Equal(t, "檢查的錯誤\n", stderr.String())
-	require.EqualError(t, After(&config.Config{Directory: directory, After: []string{self, "fail"}}, stdout, stderr), "結束碼 3")
-	require.ErrorContains(t, After(&config.Config{Directory: directory, After: []string{"no-such-program"}}, stdout, stderr), "無法執行 no-such-program")
+	require.EqualError(t, After(t.Context(), &config.Config{Directory: directory, After: []string{self, "fail"}}, stdout, stderr), "結束碼 3")
+	require.ErrorContains(t, After(t.Context(), &config.Config{Directory: directory, After: []string{"no-such-program"}}, stdout, stderr), "無法執行 no-such-program")
 
 	// 包含路徑時以設定檔所在的目錄為準
 	data, err := os.ReadFile(self)
 	require.NoError(t, err)
 	require.NoError(t, os.WriteFile(filepath.Join(directory, "tool.exe"), data, 0o700))
 	stdout.Reset()
-	require.NoError(t, After(&config.Config{Directory: directory, After: []string{`.\tool.exe`}}, stdout, stderr))
+	require.NoError(t, After(t.Context(), &config.Config{Directory: directory, After: []string{`.\tool.exe`}}, stdout, stderr))
 	require.Contains(t, stdout.String(), "game")
 }
 
@@ -68,7 +68,7 @@ func TestAfterPath(t *testing.T) {
 	t.Chdir(current)
 	t.Setenv("PATH", tool)
 	stdout := &bytes.Buffer{}
-	require.NoError(t, After(&config.Config{Directory: current, After: []string{"sheettool.exe", "ok"}}, stdout, stdout))
+	require.NoError(t, After(t.Context(), &config.Config{Directory: current, After: []string{"sheettool.exe", "ok"}}, stdout, stdout))
 	require.Contains(t, stdout.String(), "ok")
 }
 
@@ -76,7 +76,7 @@ func TestAfterPath(t *testing.T) {
 func TestAfterScript(t *testing.T) {
 	directory := t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(directory, "check.cmd"), []byte("@exit /b 0\r\n"), 0o700))
-	err := After(&config.Config{Directory: directory, After: []string{"./check.cmd", "HP>0"}}, io.Discard, io.Discard)
+	err := After(t.Context(), &config.Config{Directory: directory, After: []string{"./check.cmd", "HP>0"}}, io.Discard, io.Discard)
 	require.EqualError(t, err, "不支援 .bat 與 .cmd，請直接指定要執行的程式")
 	require.NoFileExists(t, filepath.Join(directory, "0"))
 }

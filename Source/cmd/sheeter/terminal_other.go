@@ -10,3 +10,8 @@ import (
 func enable(*os.File) bool {
 	return true
 }
+
+// steady 只有 Windows 需要處理快速編輯模式
+func steady() (restore func()) {
+	return func() {}
+}

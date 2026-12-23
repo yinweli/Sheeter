@@ -18,6 +18,8 @@ func (this *Config) Find() (file []string, issue []report.Issue) {
 		issue = append(issue, report.Issue{File: this.Relative(path), Message: message})
 	}
 
+	link := []fs.FileInfo{} // 已經由連結進入的目錄
+
 	for _, itor := range this.Source {
 		info, err := os.Stat(itor)
 
@@ -36,7 +38,7 @@ func (this *Config) Find() (file []string, issue []report.Issue) {
 			continue
 		} // if
 
-		this.walk(itor, nil, func(path string) { file = append(file, path) }, add)
+		this.walk(itor, nil, &link, func(path string) { file = append(file, path) }, add)
 	} // for
 
 	slices.SortFunc(file, func(l, r string) int { return strings.Compare(this.Relative(l), this.Relative(r)) })
@@ -49,13 +51,11 @@ func (this *Config) Find() (file []string, issue []report.Issue) {
 	return file, issue
 }
 
-// walk 找出目錄與所有子目錄的 Excel 檔案, 包含目錄的連結; parent 是上層的目錄, 用來避免連結造成無限循環
-func (this *Config) walk(directory string, parent []fs.FileInfo, find func(path string), add func(path, message string)) {
+// walk 找出目錄與所有子目錄的 Excel 檔案, 包含目錄的連結
+//
+// parent 是上層的目錄, link 是已經由連結進入的目錄; 連結指向它們時不再進入, 避免無限循環與重複走訪
+func (this *Config) walk(directory string, parent []fs.FileInfo, link *[]fs.FileInfo, find func(path string), add func(path, message string)) {
 	info, err := os.Stat(directory)
-
-	if err == nil && slices.ContainsFunc(parent, func(itor fs.FileInfo) bool { return os.SameFile(itor, info) }) {
-		return
-	} // if
 
 	entry, failed := os.ReadDir(directory)
 
@@ -82,10 +82,20 @@ func (this *Config) walk(directory string, parent []fs.FileInfo, find func(path 
 			} // if
 
 			child = target.IsDir()
+
+			if child {
+				exist := func(itor fs.FileInfo) bool { return os.SameFile(itor, target) }
+
+				if slices.ContainsFunc(parent, exist) || slices.ContainsFunc(*link, exist) {
+					continue
+				} // if
+
+				*link = append(*link, target)
+			} // if
 		} // if
 
 		if child {
-			this.walk(path, parent, find, add)
+			this.walk(path, parent, link, find, add)
 		} else if excel(path) && skip(itor.Name()) == false {
 			find(path)
 		} // if

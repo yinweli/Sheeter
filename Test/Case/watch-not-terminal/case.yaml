@@ -1,0 +1,6 @@
+rule: 1.1.命令與設定#watch
+command: [watch]
+exit: 1
+stdout: ""
+stderr: |
+  watch 只能在終端機使用，CI 請使用 build 或 check

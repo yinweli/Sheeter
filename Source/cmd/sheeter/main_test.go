@@ -2,13 +2,18 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
 	"github.com/yinweli/Sheeter/v4/Source/internal/build"
+	"github.com/yinweli/Sheeter/v4/Source/internal/report"
 	"github.com/yinweli/Sheeter/v4/Test/workbook"
 )
 
@@ -20,9 +25,13 @@ func TestMain(m *testing.M) {
 
 	_, _ = os.Stdout.WriteString("檢查技能") // 結尾沒有換行
 
-	if os.Args[1] == "fail" {
+	switch os.Args[1] {
+	case "fail":
 		os.Exit(3)
-	} // if
+
+	case "wait":
+		time.Sleep(time.Minute)
+	} // switch
 }
 
 func TestRun(t *testing.T) {
@@ -39,6 +48,8 @@ func TestRun(t *testing.T) {
 		{"打錯命令", []string{"biuld"}, 1, "", "沒有「biuld」這個命令"},
 		{"build 的說明", []string{"build", "--help"}, 0, "sheeter build --config", ""},
 		{"check 的說明", []string{"check", "-h"}, 0, "sheeter check --config", ""},
+		{"watch 的說明", []string{"watch", "--help"}, 0, "sheeter watch --config", ""},
+		{"watch 不在終端機", []string{"watch"}, 1, "", "watch 只能在終端機使用，CI 請使用 build 或 check"},
 		{"version 的說明", []string{"version", "--help"}, 0, "顯示 Sheeter 的版本", ""},
 		{"打錯旗標", []string{"build", "--tags", "B"}, 1, "", "不認得的旗標「--tags」"},
 		{"version 沒有旗標", []string{"version", "--tag", "B"}, 1, "", "不認得的旗標「--tag」"},
@@ -112,6 +123,51 @@ func TestAfter(t *testing.T) {
 	require.Equal(t, "\n✗ 後續檢查失敗（結束碼 3）\n", stderr)
 }
 
+// TestAfterCancel 測試使用者以 Ctrl+C 結束監看時, 後續檢查也跟著結束, 而且不顯示失敗
+func TestAfterCancel(t *testing.T) {
+	t.Setenv("SHEETER_TEST_AFTER", "1")
+	self, err := os.Executable()
+	require.NoError(t, err)
+	root := t.TempDir()
+	path := filepath.Join(root, "sheeter.yaml")
+	require.NoError(t, workbook.Write(filepath.Join(root, "Skill.xlsx"), []workbook.Sheet{{Name: "Skill", Row: [][]any{{nil, nil, "B"}, {nil, "int", "int"}, {nil, "ID", "Cost"}, {nil}, {nil, 311, 1}}}}))
+	require.NoError(t, os.WriteFile(path, []byte("source: [.]\ntag: B\ndata: sheetdata\nafter: ['"+self+"', wait]\n"), 0o600))
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	stdout, stderr := &trigger{text: "檢查技能", run: cancel}, &bytes.Buffer{}
+	begin := time.Now()
+	(&screen{stdout: stdout, stderr: stderr}).watch(ctx, build.Option{Config: path})
+	require.Less(t, time.Since(begin), 50*time.Second) // 後續檢查會執行 1 分鐘
+	require.Empty(t, stderr.String())
+	require.Contains(t, stdout.buffer.String(), "\n後續檢查執行中…\n檢查技能")
+	require.NotContains(t, stdout.buffer.String(), "後續檢查通過")
+}
+
+// trigger 寫入指定的文字時執行
+type trigger struct {
+	buffer bytes.Buffer // 不可內嵌, 否則 io.Copy 會使用它的 ReadFrom, 不經過 Write
+	text   string
+	run    func()
+}
+
+func (this *trigger) Write(data []byte) (count int, err error) {
+	count, err = this.buffer.Write(data)
+
+	if strings.Contains(this.buffer.String(), this.text) {
+		this.run()
+	} // if
+
+	return count, err
+}
+
+// TestShowPartial 測試只寫入一部分時, 不說輸出仍是上一次的內容
+func TestShowPartial(t *testing.T) {
+	stderr := &bytes.Buffer{}
+	screen := &screen{stdout: &bytes.Buffer{}, stderr: stderr, stamp: "16:20:31  "}
+	screen.show(t.Context(), build.Option{}, build.Result{Partial: true, Issue: []report.Issue{{File: "sheetdata", Message: "無法寫入 skill.json"}}}, true)
+	require.Equal(t, "✗ 16:20:31  1 個錯誤，檔案可能只更新了一部分\n\n  sheetdata\n    無法寫入 skill.json\n", stderr.String())
+}
+
 // TestGitHubWorkspace 測試註記的路徑以專案根目錄為準, 不是目前目錄
 func TestGitHubWorkspace(t *testing.T) {
 	root := t.TempDir()
@@ -122,4 +178,41 @@ func TestGitHubWorkspace(t *testing.T) {
 	stdout := &bytes.Buffer{}
 	require.Equal(t, 1, run([]string{"build", "--config", filepath.Join(root, "game", "sheeter.yaml")}, stdout, &bytes.Buffer{}))
 	require.Equal(t, "::error file=game/none::找不到檔案或目錄，請確認設定檔的「source」\n", stdout.String())
+}
+
+func TestWatch(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		root := t.TempDir()
+		path := filepath.Join(root, "Skill.xlsx")
+		write := func(id any, after string) {
+			require.NoError(t, workbook.Write(path, []workbook.Sheet{{Name: "Skill", Row: [][]any{{nil, nil, "B"}, {nil, "int", "int"}, {nil, "ID", "Cost"}, {nil}, {nil, id, 1}}}}))
+			require.NoError(t, os.WriteFile(filepath.Join(root, "sheeter.yaml"), []byte("source: [.]\ntag: B\ndata: sheetdata\n"+after), 0o600))
+		}
+		write(311, "")
+		stdout, stderr := &bytes.Buffer{}, &bytes.Buffer{}
+		screen := &screen{stdout: stdout, stderr: stderr}
+		ctx, cancel := context.WithCancel(t.Context())
+		done := make(chan struct{})
+
+		go func() {
+			screen.watch(ctx, build.Option{Config: filepath.Join(root, "sheeter.yaml")})
+			close(done)
+		}()
+
+		time.Sleep(3 * time.Second)
+		synctest.Wait()
+		require.Regexp(t, `^Sheeter 監看中，按 Ctrl\+C 結束\n\nSheeter 監看中，按 Ctrl\+C 結束\n\n✓ \d\d:\d\d:\d\d  1 張表格，1 筆資料，更新 2 個檔案（\d\.\d\d 秒）\n`, stdout.String())
+		require.Empty(t, stderr.String())
+		write("三", "")
+		time.Sleep(3 * time.Second)
+		synctest.Wait()
+		require.Regexp(t, `^✗ \d\d:\d\d:\d\d  1 個錯誤，輸出仍是上一次成功的內容\n\n  Skill.xlsx › Skill › B5   ID\n    「三」不是整數\n$`, stderr.String())
+		stderr.Reset()
+		write(312, "after: [no-such-program]\n")
+		time.Sleep(3 * time.Second)
+		synctest.Wait()
+		require.Regexp(t, `^\n✗ \d\d:\d\d:\d\d  後續檢查失敗，檔案已經更新（無法執行 no-such-program`, stderr.String())
+		cancel()
+		<-done
+	})
 }

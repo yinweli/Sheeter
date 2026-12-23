@@ -15,7 +15,7 @@ import (
 )
 
 // After 執行設定檔的後續檢查; 沒有設定時不做任何事
-func After(config *config.Config, stdout, stderr io.Writer) error {
+func After(ctx context.Context, config *config.Config, stdout, stderr io.Writer) error {
 	if len(config.After) == 0 {
 		return nil
 	} // if
@@ -37,7 +37,7 @@ func After(config *config.Config, stdout, stderr io.Writer) error {
 		return err
 	} // if
 
-	command := exec.CommandContext(context.Background(), path, config.After[1:]...)
+	command := exec.CommandContext(ctx, path, config.After[1:]...)
 	command.Dir = config.Directory
 	command.Stdout, command.Stderr = stdout, stderr
 	err = command.Run()

@@ -143,3 +143,35 @@ func TestRunForeign(t *testing.T) {
 		{File: "sheetdata", Message: "skill.json 已經存在，而且不是 Sheeter 產生的，請先移走"},
 	}, result.Issue)
 }
+
+// TestRunPartial 測試只寫入一部分時會註明, 還沒寫入就失敗時不會
+func TestRunPartial(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root 可以寫入唯讀的目錄")
+	} // if
+
+	root := project(t, setting, map[string][]workbook.Sheet{"Skill": {skill("Skill", 311)}})
+	option := Option{Config: filepath.Join(root, "sheeter.yaml")}
+	require.Empty(t, Run(option, true).Issue)
+	require.NoError(t, workbook.Write(filepath.Join(root, "gamedata", "Skill.xlsx"), []workbook.Sheet{skill("Skill", 312)}))
+	require.NoError(t, workbook.Write(filepath.Join(root, "gamedata", "Card.xlsx"), []workbook.Sheet{skill("Card", 101)}))
+	lock := filepath.Join(root, "sheetdata") // Windows 的唯讀目錄仍然可以寫入, 所以改用唯讀的檔案
+	mode := os.FileMode(0o500)
+
+	if runtime.GOOS == "windows" {
+		lock, mode = filepath.Join(lock, "skill.json"), 0o400
+	} // if
+
+	require.NoError(t, os.Chmod(lock, mode))
+	t.Cleanup(func() { _ = os.Chmod(lock, 0o700) })
+	result := Run(option, true)
+	require.Len(t, result.Issue, 1)
+	require.True(t, result.Blocked)
+	require.True(t, result.Partial)
+	require.FileExists(t, filepath.Join(root, "sheet", "card.go"))
+	require.NoError(t, os.Chmod(lock, 0o700))
+	result = Run(option, true)
+	require.Empty(t, result.Issue)
+	require.False(t, result.Blocked)
+	require.False(t, result.Partial)
+}
