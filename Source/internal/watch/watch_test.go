@@ -136,12 +136,113 @@ func TestRunUnreadable(t *testing.T) {
 	})
 }
 
+// TestRunBlocked 測試輸出有問題時立刻顯示, 使用者排除後自動恢復, 不需要再存檔一次
+func TestRunBlocked(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		item := start(t, setting)
+		item.book("Skill", 311)
+		path := filepath.Join(item.root, "sheetdata", "skill.json")
+		require.NoError(t, os.Mkdir(filepath.Dir(path), 0o750))
+		require.NoError(t, os.WriteFile(path, []byte("別人的檔案"), 0o600))
+		item.wait()
+		require.Len(t, item.result, 1)
+		require.Contains(t, item.last().Issue[0].Message, "請先移走")
+		time.Sleep(time.Minute)
+		require.Len(t, item.result, 1) // 重試的結果相同時不重複顯示
+		require.NoError(t, os.Remove(path))
+		time.Sleep(retry + interval)
+		synctest.Wait()
+		require.Len(t, item.result, 2)
+		require.Empty(t, item.last().Issue)
+		require.Contains(t, item.data("skill.json"), "311")
+	})
+}
+
+// TestRunDuring 測試建置與顯示期間的存檔不會漏掉, 而且停止變動後才處理
+func TestRunDuring(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		item := start(t, setting)
+		item.book("Skill", 311)
+		saved := time.Time{}
+		item.during = func() {
+			if len(item.result) == 1 {
+				time.Sleep(10*interval - time.Millisecond) // 後續檢查執行很久, 快結束時才存檔
+				item.book("Skill", 312)
+				saved = time.Now()
+			} else {
+				require.GreaterOrEqual(t, time.Since(saved), interval)
+			} // if
+		}
+		time.Sleep(20 * interval)
+		synctest.Wait()
+		require.Len(t, item.result, 2)
+		require.Contains(t, item.data("skill.json"), "312")
+	})
+}
+
+// TestRunBusy 測試存檔後檔案短暫被占用, 恢復後會顯示結果
+func TestRunBusy(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		item := start(t, setting)
+		item.book("Skill", 311)
+		item.wait()
+		path := filepath.Join(item.root, "gamedata", "Skill.xlsx")
+		item.book("Skill", 312)
+		data, err := os.ReadFile(path)
+		require.NoError(t, err)
+		require.NoError(t, os.WriteFile(path, make([]byte, len(data)), 0o600)) // 大小與修改時間相同, 只是還不能讀取
+		require.NoError(t, os.Chtimes(path, item.stamp, item.stamp))
+		time.Sleep(4 * interval)
+		synctest.Wait()
+		require.Len(t, item.result, 1)
+		require.NoError(t, os.WriteFile(path, data, 0o600))
+		require.NoError(t, os.Chtimes(path, item.stamp, item.stamp))
+		item.wait()
+		require.Len(t, item.result, 2)
+		require.Contains(t, item.data("skill.json"), "312")
+	})
+}
+
+// TestRunBroken 測試有檔案一直無法讀取時, 其他檔案持續存檔也會顯示錯誤
+func TestRunBroken(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		item := start(t, setting)
+		item.book("Skill", 311)
+		item.wait()
+		require.NoError(t, os.WriteFile(filepath.Join(item.root, "gamedata", "Card.xlsx"), []byte("損壞"), 0o600))
+
+		for i := range 5 {
+			item.book("Skill", 312+i)
+			time.Sleep(4 * time.Second)
+		} // for
+
+		synctest.Wait()
+		require.True(t, item.last().Unreadable)
+	})
+}
+
+// TestRunSource 測試來源消失時, 不留下過時的成功畫面
+func TestRunSource(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		item := start(t, "source: [gamedata, extra]\ntag: B\ndata: sheetdata\n")
+		extra := filepath.Join(item.root, "extra")
+		require.NoError(t, os.Mkdir(extra, 0o750))
+		item.book("Skill", 311)
+		item.wait()
+		require.Empty(t, item.last().Issue)
+		require.NoError(t, os.Remove(extra))
+		item.wait()
+		require.Equal(t, "extra", item.last().Issue[0].File)
+	})
+}
+
 // game 監看中的遊戲專案
 type game struct {
 	t      *testing.T
 	root   string
 	result []build.Result
 	stamp  time.Time
+	during func() // 顯示結果時執行
 }
 
 // start 建立遊戲專案並開始監看
@@ -155,7 +256,13 @@ func start(t *testing.T, setting string) *game {
 
 	go func() {
 		time.Sleep(time.Millisecond) // 讓測試先放好檔案
-		Run(ctx, build.Option{Config: filepath.Join(item.root, "sheeter.yaml")}, func(result build.Result) { item.result = append(item.result, result) })
+		Run(ctx, build.Option{Config: filepath.Join(item.root, "sheeter.yaml")}, func(result build.Result) {
+			item.result = append(item.result, result)
+
+			if item.during != nil {
+				item.during()
+			} // if
+		})
 		close(done)
 	}()
 

@@ -29,6 +29,7 @@ func (this *screen) execute(ctx context.Context, option build.Option, write bool
 // watch 監看到 ctx 結束; 每次只顯示最近一次的結果
 func (this *screen) watch(ctx context.Context, option build.Option) {
 	const title = "Sheeter 監看中，按 Ctrl+C 結束\n\n"
+	defer steady()()
 	_, _ = fmt.Fprint(this.stdout, wipe(this.stdout)+title)
 	watch.Run(ctx, option, func(result build.Result) {
 		_, _ = fmt.Fprint(this.stdout, wipe(this.stdout)+title)
@@ -38,11 +39,13 @@ func (this *screen) watch(ctx context.Context, option build.Option) {
 }
 
 // show 顯示結果, 成功時執行後續檢查, 回傳結束碼
-func (this *screen) show(ctx context.Context, option build.Option, result build.Result, write bool) int {
+func (this *screen) show(ctx context.Context, option build.Option, result build.Result, write bool) (code int) {
 	if len(result.Issue) > 0 {
 		title := fmt.Sprintf("%d 個錯誤", len(result.Issue))
 
-		if this.stamp != "" {
+		if result.Partial {
+			title += "，檔案可能只更新了一部分"
+		} else if this.stamp != "" {
 			title += "，輸出仍是上一次成功的內容"
 		} // if
 
@@ -66,6 +69,15 @@ func (this *screen) show(ctx context.Context, option build.Option, result build.
 	} // if
 
 	this.success(result, write)
+
+	if this.stamp != "" && len(result.Config.After) > 0 { // 執行很久時, 讓使用者知道還沒完成
+		_, _ = fmt.Fprint(this.stdout, "\n後續檢查執行中…\n")
+		defer func() {
+			if code == 0 && ctx.Err() == nil {
+				_, _ = fmt.Fprintf(this.stdout, "\n%s 後續檢查通過\n", paint(this.stdout, green, "✓"))
+			} // if
+		}()
+	} // if
 
 	if err := build.After(ctx, result.Config, this.stdout, this.stderr); err != nil && ctx.Err() == nil {
 		message := "後續檢查失敗"

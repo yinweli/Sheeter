@@ -2,7 +2,9 @@
 package build
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -32,7 +34,9 @@ type Result struct {
 	Record     int              // 資料筆數
 	Change     []*output.Change // 各輸出目錄的改變
 	Issue      []report.Issue   // 錯誤, 已排序
-	Unreadable bool             // 有 Excel 檔案無法讀取
+	Unreadable bool             // 有設定檔或 Excel 檔案無法讀取, 可能是正在寫入
+	Blocked    bool             // 表格沒有錯誤, 但是輸出目錄有問題, 排除後不需要修改表格
+	Partial    bool             // 寫入時失敗, 檔案可能只更新了一部分
 	Elapsed    time.Duration    // 花費的時間
 }
 
@@ -43,6 +47,10 @@ func Run(option Option, write bool) (result Result) {
 	result.Config, result.Issue = config.Load(option.Config, option.Tag)
 
 	if result.Config == nil {
+		if _, err := os.ReadFile(option.Config); err != nil && errors.Is(err, fs.ErrNotExist) == false {
+			result.Unreadable = true
+		} // if
+
 		report.Sort(result.Issue)
 		return result
 	} // if
@@ -53,6 +61,7 @@ func Run(option Option, write bool) (result Result) {
 
 	if len(result.Issue) == 0 {
 		result.output(item, write)
+		result.Blocked = len(result.Issue) > 0
 		report.Sort(result.Issue)
 	} // if
 
@@ -187,6 +196,7 @@ func (this *Result) output(item []*table.Table, write bool) {
 	for _, itor := range this.Change {
 		if err := itor.Apply(); err != nil {
 			this.add(itor.Directory, err.Error())
+			this.Partial = true
 			return
 		} // if
 	} // for

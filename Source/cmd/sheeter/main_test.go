@@ -5,6 +5,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -12,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/yinweli/Sheeter/v4/Source/internal/build"
+	"github.com/yinweli/Sheeter/v4/Source/internal/report"
 	"github.com/yinweli/Sheeter/v4/Test/workbook"
 )
 
@@ -23,9 +25,13 @@ func TestMain(m *testing.M) {
 
 	_, _ = os.Stdout.WriteString("檢查技能") // 結尾沒有換行
 
-	if os.Args[1] == "fail" {
+	switch os.Args[1] {
+	case "fail":
 		os.Exit(3)
-	} // if
+
+	case "wait":
+		time.Sleep(time.Minute)
+	} // switch
 }
 
 func TestRun(t *testing.T) {
@@ -115,6 +121,51 @@ func TestAfter(t *testing.T) {
 	code, _, stderr = call("check", "fail")
 	require.Equal(t, 1, code)
 	require.Equal(t, "\n✗ 後續檢查失敗（結束碼 3）\n", stderr)
+}
+
+// TestAfterCancel 測試使用者以 Ctrl+C 結束監看時, 後續檢查也跟著結束, 而且不顯示失敗
+func TestAfterCancel(t *testing.T) {
+	t.Setenv("SHEETER_TEST_AFTER", "1")
+	self, err := os.Executable()
+	require.NoError(t, err)
+	root := t.TempDir()
+	path := filepath.Join(root, "sheeter.yaml")
+	require.NoError(t, workbook.Write(filepath.Join(root, "Skill.xlsx"), []workbook.Sheet{{Name: "Skill", Row: [][]any{{nil, nil, "B"}, {nil, "int", "int"}, {nil, "ID", "Cost"}, {nil}, {nil, 311, 1}}}}))
+	require.NoError(t, os.WriteFile(path, []byte("source: [.]\ntag: B\ndata: sheetdata\nafter: ['"+self+"', wait]\n"), 0o600))
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	stdout, stderr := &trigger{text: "檢查技能", run: cancel}, &bytes.Buffer{}
+	begin := time.Now()
+	(&screen{stdout: stdout, stderr: stderr}).watch(ctx, build.Option{Config: path})
+	require.Less(t, time.Since(begin), 50*time.Second) // 後續檢查會執行 1 分鐘
+	require.Empty(t, stderr.String())
+	require.Contains(t, stdout.buffer.String(), "\n後續檢查執行中…\n檢查技能")
+	require.NotContains(t, stdout.buffer.String(), "後續檢查通過")
+}
+
+// trigger 寫入指定的文字時執行
+type trigger struct {
+	buffer bytes.Buffer // 不可內嵌, 否則 io.Copy 會使用它的 ReadFrom, 不經過 Write
+	text   string
+	run    func()
+}
+
+func (this *trigger) Write(data []byte) (count int, err error) {
+	count, err = this.buffer.Write(data)
+
+	if strings.Contains(this.buffer.String(), this.text) {
+		this.run()
+	} // if
+
+	return count, err
+}
+
+// TestShowPartial 測試只寫入一部分時, 不說輸出仍是上一次的內容
+func TestShowPartial(t *testing.T) {
+	stderr := &bytes.Buffer{}
+	screen := &screen{stdout: &bytes.Buffer{}, stderr: stderr, stamp: "16:20:31  "}
+	screen.show(t.Context(), build.Option{}, build.Result{Partial: true, Issue: []report.Issue{{File: "sheetdata", Message: "無法寫入 skill.json"}}}, true)
+	require.Equal(t, "✗ 16:20:31  1 個錯誤，檔案可能只更新了一部分\n\n  sheetdata\n    無法寫入 skill.json\n", stderr.String())
 }
 
 // TestGitHubWorkspace 測試註記的路徑以專案根目錄為準, 不是目前目錄

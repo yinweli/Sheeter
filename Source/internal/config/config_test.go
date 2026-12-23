@@ -220,3 +220,28 @@ func link(t *testing.T, target, path string) {
 	output, err := exec.CommandContext(t.Context(), "cmd", "/c", "mklink", "/J", path, target).CombinedOutput()
 	require.NoError(t, err, string(output))
 }
+
+// TestFindLinkMany 測試互相指向的連結, 每個目標只進入一次
+func TestFindLinkMany(t *testing.T) {
+	root := t.TempDir()
+	name := []string{"a", "b", "c", "d", "e", "f"}
+
+	for _, itor := range name {
+		require.NoError(t, os.Mkdir(filepath.Join(root, itor), 0o750))
+		require.NoError(t, os.WriteFile(filepath.Join(root, itor, itor+".xlsx"), nil, 0o600))
+	} // for
+
+	for _, itor := range name {
+		for _, target := range name {
+			if itor != target {
+				link(t, filepath.Join(root, target), filepath.Join(root, itor, "to_"+target))
+			} // if
+		} // for
+	} // for
+
+	config := &Config{Path: filepath.Join(root, "sheeter.yaml"), Directory: root, Source: []string{root}}
+	file, issue := config.Find()
+	require.Empty(t, issue)
+	require.GreaterOrEqual(t, len(file), len(name))
+	require.LessOrEqual(t, len(file), 2*len(name)) // 目錄本身一次, 連結最多一次
+}
