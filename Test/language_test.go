@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v3"
@@ -97,9 +98,10 @@ func TestLanguage(t *testing.T) {
 
 // TestUnity 在 Unity 以 IL2CPP 與最高的程式碼裁剪打包, 並確認讀到相同的內容
 //
-// 只在環境變數 UNITY 指定編輯器的執行檔時執行, 見 Design/2.1.開發與發布「Unity 驗收」
+// 只在環境變數 UNITY 指定編輯器的執行檔時執行. 環境變數 ADB 指定 adb 的執行檔時, 改為打包 Android 程式並在已啟動的模擬器執行.
+// 見 Design/2.1.開發與發布「Unity 驗收」
 func TestUnity(t *testing.T) {
-	unity := os.Getenv("UNITY")
+	unity, adb := os.Getenv("UNITY"), os.Getenv("ADB")
 
 	if unity == "" {
 		t.Skip("沒有以環境變數 UNITY 指定編輯器的執行檔")
@@ -108,22 +110,72 @@ func TestUnity(t *testing.T) {
 	root := language(t)
 	failed := loadFailure(t)
 	project := filepath.Join(root, "unity")
+	resource := filepath.Join(project, "Assets", "Resources")
 	install(t, filepath.Join("Language", "unity"), project)
 	require.NoError(t, os.CopyFS(filepath.Join(project, "Assets", "Sheet"), os.DirFS(filepath.Join(root, "csharp", "Sheet"))))
-	require.NoError(t, os.CopyFS(filepath.Join(project, "Assets", "Resources", "SheetData"), os.DirFS(filepath.Join(root, "data"))))
+	require.NoError(t, os.CopyFS(filepath.Join(resource, "SheetData"), os.DirFS(filepath.Join(root, "data"))))
+	require.NoError(t, os.Rename(writeFailure(t, root, failed), filepath.Join(resource, "failed.json")))
 	require.NoError(t, os.Rename(filepath.Join(root, "csharp", "Program", "Dump.cs"), filepath.Join(project, "Assets", "Dump.cs")))
+	target, method := "Win64", "Builder.Windows"
+
+	if adb != "" {
+		target, method = "Android", "Builder.Android"
+	} // if
+
 	log := filepath.Join(root, "unity.log")
 
-	if err := exec.CommandContext(t.Context(), unity, "-batchmode", "-nographics", "-quit", "-projectPath", project, "-executeMethod", "Builder.Run", "-logFile", log).Run(); err != nil {
+	if err := exec.CommandContext(t.Context(), unity, "-batchmode", "-nographics", "-quit", "-projectPath", project, "-buildTarget", target, "-executeMethod", method, "-logFile", log).Run(); err != nil {
 		data, _ := os.ReadFile(log)
 		require.NoError(t, err, string(data[max(0, len(data)-8000):]))
 	} // if
 
-	result := filepath.Join(root, "result.txt")
-	err := exec.CommandContext(t.Context(), filepath.Join(project, "Output", "Game.exe"), "-batchmode", "-nographics", "-case", writeFailure(t, root, failed), "-result", result).Run()
-	data, _ := os.ReadFile(result)
-	require.NoError(t, err, string(data))
-	verify(t, string(data), failed)
+	output := ""
+
+	if adb == "" {
+		output = runWindows(t, filepath.Join(project, "Output", "Game.exe"))
+	} else {
+		output = runAndroid(t, adb, filepath.Join(project, "Output", "Game.apk"))
+	} // if
+
+	output, ok := strings.CutSuffix(output, "完成\n")
+	require.True(t, ok, output)
+	verify(t, output, failed)
+}
+
+// runWindows 執行 Unity 打包的 Windows 程式, 回傳它的輸出
+func runWindows(t *testing.T, path string) string {
+	t.Helper()
+	result := filepath.Join(t.TempDir(), "result.txt")
+	failed := exec.CommandContext(t.Context(), path, "-batchmode", "-nographics", "-result", result).Run()
+	data, err := os.ReadFile(result)
+	require.NoError(t, err, "%v", failed)
+	return string(data)
+}
+
+// runAndroid 在已啟動的模擬器執行 Unity 打包的 Android 程式, 回傳它的輸出
+func runAndroid(t *testing.T, adb, path string) string {
+	t.Helper()
+	const result = "/sdcard/Android/data/com.sheeter.test/files/result.txt"
+	execute := func(argument ...string) (output string, err error) {
+		data, err := exec.CommandContext(t.Context(), adb, argument...).Output()
+		return string(data), err
+	}
+	output, err := execute("install", "-r", path)
+	require.NoError(t, err, output)
+	output, err = execute("shell", "rm -f "+result+"; monkey -p com.sheeter.test -c android.intent.category.LAUNCHER 1")
+	require.NoError(t, err, output)
+
+	for range 120 {
+		if output, err = execute("exec-out", "cat", result); err == nil && output != "" {
+			return output
+		} // if
+
+		time.Sleep(time.Second)
+	} // for
+
+	output, _ = execute("logcat", "-d", "-s", "Unity", "AndroidRuntime", "CRASH")
+	require.Fail(t, "程式沒有輸出結果", output)
+	return ""
 }
 
 // language 產生測試的表格並輸出, 回傳所在的目錄
