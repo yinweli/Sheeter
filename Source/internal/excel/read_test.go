@@ -73,6 +73,31 @@ func TestRead(t *testing.T) {
 }
 
 // TestReadXML 測試由其他軟體產生的寫法
+// TestReadExcel 測試由 Excel 實際存檔的檔案; 預期結果以 openpyxl 讀取的內容核對
+func TestReadExcel(t *testing.T) {
+	sheet, err := Read("../../../Test/Excel/Sample.xlsx", func(string) bool { return false })
+	require.NoError(t, err)
+	require.Len(t, sheet, 1)
+	require.Equal(t, "Data", sheet[0].Name)
+	require.Empty(t, sheet[0].Merge)
+	require.Len(t, sheet[0].Row, 9)
+	require.Equal(t, Cell{Column: 12, Format: FormatText, Text: "string[]"}, sheet[0].Row[3].Cell[9])
+	require.Equal(t, Row{Index: 6, Cell: []Cell{
+		{Column: 2, Kind: KindNumber, Text: "2"},
+		{Column: 3, Kind: KindNumber, Text: "0"},
+		{Column: 4, Kind: KindNumber, Text: "20"},
+		{Column: 5, Kind: KindNumber, Text: "21"},
+		{Column: 6, Kind: KindNumber, Text: "22"},
+		{Column: 7, Kind: KindNumber, Text: "23"},
+		{Column: 8, Kind: KindNumber, Text: "1E-4"}, // Excel 以科學記號儲存 0.0001
+		{Column: 9, Text: " 2 , 2 , 3 "},
+		{Column: 10, Kind: KindNumber, Text: "1E-4"},
+		{Column: 11, Text: "5ms4s3m2h1d"},
+		{Column: 12, Text: "3m2h1d, 3m2h1d"},
+	}}, sheet[0].Row[5])
+	require.Equal(t, Cell{Column: 1, Text: "ignore"}, sheet[0].Row[6].Cell[0])
+}
+
 func TestReadXML(t *testing.T) {
 	testcase := []struct {
 		name     string
