@@ -1,0 +1,17 @@
+rule: 1.0.表格規則#型別
+exit: 1
+stdout: ""
+stderr: |
+  ✗ 4 個錯誤
+
+    gamedata/Card.xlsx › Card › C5   Cost
+      「9223372036854775808」超出 long 的範圍
+
+    gamedata/Card.xlsx › Card › C6   Cost
+      「-9223372036854775809」超出 long 的範圍
+
+    gamedata/Card.xlsx › Card › C7   Cost
+      超過 15 位的整數會被 Excel 改變，請把儲存格改成文字格式再重新輸入
+
+    gamedata/Card.xlsx › Card › C8   Cost
+      超過 15 位的整數會被 Excel 改變，請把儲存格改成文字格式再重新輸入

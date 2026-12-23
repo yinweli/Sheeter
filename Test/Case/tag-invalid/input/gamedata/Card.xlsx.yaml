@@ -1,0 +1,6 @@
+- sheet: Card
+  row:
+    - ["", "", "B S", 伺服器]
+    - ["", int, int, int]
+    - ["", ID, Cost, Gain]
+    - ["", 編號, 費用, 收入]

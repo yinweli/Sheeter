@@ -1,0 +1,11 @@
+rule: 1.0.表格規則#索引欄
+exit: 1
+stdout: ""
+stderr: |
+  ✗ 2 個錯誤
+
+    gamedata/Card.xlsx › Card › B2   ID
+      索引的型別只能是 int、long 或 string
+
+    gamedata/Skill.xlsx › Skill › B2   ID
+      索引的型別只能是 int、long 或 string

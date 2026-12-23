@@ -1,0 +1,11 @@
+rule: 1.0.表格規則#儲存格
+exit: 1
+stdout: ""
+stderr: |
+  ✗ 2 個錯誤
+
+    gamedata/Card.xlsx › Card › C5   Name
+      Excel 已把內容變成日期，請把儲存格改成文字格式再重新輸入
+
+    gamedata/Card.xlsx › Card › C6   Name
+      Excel 已把內容變成日期，請把儲存格改成文字格式再重新輸入

@@ -1,0 +1,7 @@
+- sheet: Card
+  row:
+    - ["", "", B, B]
+    - ["", int, string, int]
+    - ["", ID, Name, Cost]
+    - ["", 編號, 名稱, 費用]
+    - ["", 1, {formula: "B5&\"號\"", value: "1號"}, {formula: "1+2", value: 3}]

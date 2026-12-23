@@ -1,0 +1,9 @@
+- sheet: Card
+  row:
+    - ["", "", B]
+    - ["", int, string]
+    - ["", ID, Name]
+    - ["", 編號, 內容]
+    - ["", 1, {value: 46024, format: "yyyy/m/d"}]
+    - ["", 2, {value: 0.5, format: "h:mm"}]
+    - ["", 3, {value: "1/2", format: "yyyy/m/d"}]

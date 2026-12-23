@@ -1,0 +1,8 @@
+- sheet: Card
+  row:
+    - ["", "", B, B, B]
+    - ["", int, "int[]", "string[]", "bool[]"]
+    - ["", ID, SkillID, Tag, Open]
+    - ["", 編號, 技能, 分類, 開放]
+    - ["", 1, "311, 312 ,313", " 主食,熱食 ", "true,0"]
+    - ["", 2, 7, 5, true]

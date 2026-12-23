@@ -1,0 +1,17 @@
+rule: 1.0.表格規則#名稱
+exit: 1
+stdout: ""
+stderr: |
+  ✗ 4 個錯誤
+
+    gamedata/Card.xlsx › Card › C3
+      名稱「費用」只能使用英文字母、數字與底線，並以英文字母開頭
+
+    gamedata/Card.xlsx › Card › D3
+      名稱「2nd」只能使用英文字母、數字與底線，並以英文字母開頭
+
+    gamedata/Card.xlsx › Card › E3
+      名稱「My Cost」只能使用英文字母、數字與底線，並以英文字母開頭
+
+    gamedata/Card.xlsx › Card › F3
+      名稱不可空白

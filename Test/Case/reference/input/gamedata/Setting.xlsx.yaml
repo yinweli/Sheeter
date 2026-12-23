@@ -1,0 +1,8 @@
+- sheet: Setting
+  row:
+    - ["", "", B]
+    - ["", string, int]
+    - ["", ID, Value]
+    - ["", 名稱, 內容]
+    - ["", "0", 1]
+    - ["", open, 2]

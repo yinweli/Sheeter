@@ -1,0 +1,14 @@
+rule: 1.0.表格規則#索引欄
+exit: 1
+stdout: ""
+stderr: |
+  ✗ 3 個錯誤
+
+    gamedata/Card.xlsx › Card › B5   ID
+      索引不可空白
+
+    gamedata/Card.xlsx › Card › B6   ID
+      索引不可為 0
+
+    gamedata/Card.xlsx › Card › B9   ID
+      索引「101」與第 7 列重複

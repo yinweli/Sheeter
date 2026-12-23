@@ -1,0 +1,7 @@
+- sheet: Card
+  row:
+    - ["", "", B, B, B, B, B, B, B, B, B, B, B, B]
+    - ["", int, bool, int, long, float, double, string, "bool[]", "int[]", "long[]", "float[]", "double[]", "string[]"]
+    - ["", ID, bool, int, long, float, double, string, boolList, intList, longList, floatList, doubleList, stringList]
+    - ["", 編號, "", "", "", "", "", "", "", "", "", "", "", ""]
+    - ["", 1]

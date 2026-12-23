@@ -1,0 +1,8 @@
+rule: 1.1.命令與設定#錯誤
+exit: 1
+stdout: ""
+stderr: |
+  ✗ 1 個錯誤
+
+    gamedata/Skill.xlsx › Skill › C2   Cost
+      不認得型別「Int」

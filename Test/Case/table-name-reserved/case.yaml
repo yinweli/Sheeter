@@ -1,0 +1,14 @@
+rule: 1.2.輸出#保留名稱
+exit: 1
+stdout: ""
+stderr: |
+  ✗ 3 個錯誤
+
+    gamedata/Card.xlsx › Reader
+      表格 CardReader 與表格 Card 產生的程式碼衝突，請改用其他名稱
+
+    gamedata/Load.xlsx › Load
+      表格不可命名為 Load
+
+    gamedata/sheeter.xlsx › sheeter
+      表格不可命名為 Sheeter

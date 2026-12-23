@@ -1,0 +1,11 @@
+rule: 1.0.表格規則#資料列
+exit: 1
+stdout: ""
+stderr: |
+  ✗ 2 個錯誤
+
+    gamedata/Card.xlsx › Card › A5
+      輸出欄只能空白或填 ignore
+
+    gamedata/Card.xlsx › Card › A6
+      輸出欄只能空白或填 ignore

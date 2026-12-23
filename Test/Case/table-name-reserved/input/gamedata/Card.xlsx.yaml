@@ -1,0 +1,14 @@
+- sheet: Card
+  row:
+    - ["", "", B]
+    - ["", int, string]
+    - ["", ID, Name]
+    - ["", 編號, 名稱]
+    - ["", 1, 招牌定食]
+- sheet: Reader
+  row:
+    - ["", "", B]
+    - ["", int, string]
+    - ["", ID, Name]
+    - ["", 編號, 名稱]
+    - ["", 1, 招牌定食]

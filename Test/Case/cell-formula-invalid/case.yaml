@@ -1,0 +1,11 @@
+rule: 1.0.表格規則#儲存格
+exit: 1
+stdout: ""
+stderr: |
+  ✗ 2 個錯誤
+
+    gamedata/Card.xlsx › Card › C5   Cost
+      公式的結果是 #N/A
+
+    gamedata/Card.xlsx › Card › C6   Cost
+      公式沒有計算結果，請用 Excel 開啟並存檔

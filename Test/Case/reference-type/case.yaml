@@ -1,0 +1,17 @@
+rule: 1.0.表格規則#跨表引用
+exit: 1
+stdout: ""
+stderr: |
+  ✗ 4 個錯誤
+
+    gamedata/Card.xlsx › Card › C2   A
+      找不到表格「skill」
+
+    gamedata/Card.xlsx › Card › D2   B
+      表格 Skill 的索引是 int，不能用 string 引用
+
+    gamedata/Card.xlsx › Card › E2   C
+      型別「float」不能引用其他表格
+
+    gamedata/Card.xlsx › Card › F2   D
+      不認得型別「int>」

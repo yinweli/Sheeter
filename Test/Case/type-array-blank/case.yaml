@@ -1,0 +1,14 @@
+rule: 1.0.表格規則#型別
+exit: 1
+stdout: ""
+stderr: |
+  ✗ 3 個錯誤
+
+    gamedata/Card.xlsx › Card › C5   Tag
+      陣列中有空白的元素
+
+    gamedata/Card.xlsx › Card › C6   Tag
+      陣列中有空白的元素
+
+    gamedata/Card.xlsx › Card › C7   Tag
+      陣列中有空白的元素

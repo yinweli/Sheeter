@@ -1,0 +1,20 @@
+rule: 1.0.表格規則#型別
+exit: 1
+stdout: ""
+stderr: |
+  ✗ 5 個錯誤
+
+    gamedata/Card.xlsx › Card › C5   Cost
+      「2147483648」超出 int 的範圍
+
+    gamedata/Card.xlsx › Card › C6   Cost
+      「-2147483649」超出 int 的範圍
+
+    gamedata/Card.xlsx › Card › C7   Cost
+      「1.5」不是整數
+
+    gamedata/Card.xlsx › Card › C8   Cost
+      「三」不是整數
+
+    gamedata/Card.xlsx › Card › C9   Cost
+      「１２」不是整數

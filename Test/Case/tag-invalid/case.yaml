@@ -1,0 +1,11 @@
+rule: 1.0.表格規則#標籤
+exit: 1
+stdout: ""
+stderr: |
+  ✗ 2 個錯誤
+
+    gamedata/Card.xlsx › Card › C1   Cost
+      標籤「B S」只能使用英文字母與數字
+
+    gamedata/Card.xlsx › Card › D1   Gain
+      標籤「伺服器」只能使用英文字母與數字

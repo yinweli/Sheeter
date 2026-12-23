@@ -1,0 +1,23 @@
+- sheet: Card
+  row:
+    - ["", "", B]
+    - ["", int, "int[]>Skill"]
+    - ["", ID, Target]
+    - ["", 編號, 對象]
+    - ["", 311, "311,0"]
+    - ["", 312, ""]
+- sheet: Detail
+  row:
+    - ["", "", B]
+    - ["", "int>Skill", "string>Setting"]
+    - ["", ID, Open]
+    - ["", 編號, 開放]
+    - ["", 311, open]
+- sheet: Rule
+  row:
+    - ["", "", B]
+    - ["", int, "string>Setting"]
+    - ["", ID, Open]
+    - ["", 編號, 開放]
+    - ["", 1, ""]
+    - ["", 2, "0"]

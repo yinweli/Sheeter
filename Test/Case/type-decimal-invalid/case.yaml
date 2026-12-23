@@ -1,0 +1,29 @@
+rule: 1.0.表格規則#型別
+exit: 1
+stdout: ""
+stderr: |
+  ✗ 8 個錯誤
+
+    gamedata/Card.xlsx › Card › C5   Rate
+      「3.5e38」超出 float 的範圍
+
+    gamedata/Card.xlsx › Card › D5   Price
+      「1e309」超出 double 的範圍
+
+    gamedata/Card.xlsx › Card › C6   Rate
+      「1e-50」超出 float 的範圍
+
+    gamedata/Card.xlsx › Card › D6   Price
+      「1e-400」超出 double 的範圍
+
+    gamedata/Card.xlsx › Card › C7   Rate
+      「NaN」不是數字
+
+    gamedata/Card.xlsx › Card › D7   Price
+      「Inf」不是數字
+
+    gamedata/Card.xlsx › Card › C8   Rate
+      「一半」不是數字
+
+    gamedata/Card.xlsx › Card › D8   Price
+      「0x10」不是數字

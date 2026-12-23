@@ -1,0 +1,11 @@
+rule: 1.0.表格規則#跨表引用
+exit: 1
+stdout: ""
+stderr: |
+  ✗ 2 個錯誤
+
+    gamedata/Card.xlsx › Card › C6   Target
+      找不到「305」，表格 Skill 沒有這個索引
+
+    gamedata/Card.xlsx › Card › C7   Target
+      找不到「312」，表格 Skill 沒有這個索引
