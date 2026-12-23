@@ -1,0 +1,202 @@
+// Package build 串接讀取, 檢查, 產生與寫入
+package build
+
+import (
+	"path/filepath"
+	"runtime"
+	"slices"
+	"strings"
+	"sync"
+
+	"github.com/yinweli/Sheeter/v4/Source/internal/config"
+	"github.com/yinweli/Sheeter/v4/Source/internal/excel"
+	"github.com/yinweli/Sheeter/v4/Source/internal/output"
+	"github.com/yinweli/Sheeter/v4/Source/internal/render"
+	"github.com/yinweli/Sheeter/v4/Source/internal/report"
+	"github.com/yinweli/Sheeter/v4/Source/internal/table"
+)
+
+// Option 執行的選項
+type Option struct {
+	Config string // 設定檔的路徑
+	Tag    string // 取代設定檔的標籤, 空字串表示不取代
+}
+
+// Result 執行的結果
+type Result struct {
+	Config     *config.Config   // 設定, 設定檔有錯時是 nil
+	Table      int              // 表格數量
+	Record     int              // 資料筆數
+	Change     []*output.Change // 各輸出目錄的改變
+	Issue      []report.Issue   // 錯誤, 已排序
+	Unreadable bool             // 有 Excel 檔案無法讀取
+}
+
+// Run 檢查表格並產生檔案; write 是 false 時只比較, 不寫入檔案
+func Run(option Option, write bool) Result {
+	result := Result{}
+	result.Config, result.Issue = config.Load(option.Config, option.Tag)
+
+	if result.Config == nil {
+		report.Sort(result.Issue)
+		return result
+	} // if
+
+	item := result.read()
+	report.Sort(result.Issue)
+	result.Issue = slices.Compact(result.Issue) // 檔名有錯時, 每張工作表都會回報
+
+	if len(result.Issue) == 0 {
+		result.output(item, write)
+	} // if
+
+	return result
+}
+
+// add 新增錯誤
+func (this *Result) add(path, message string) {
+	this.Issue = append(this.Issue, report.Issue{File: this.Config.Relative(path), Message: message})
+}
+
+// read 讀取並檢查所有表格
+func (this *Result) read() []*table.Table {
+	type part struct {
+		item  []*table.Table
+		issue []report.Issue
+		err   error
+	}
+
+	file, issue := this.Config.Find()
+	this.Issue = append(this.Issue, issue...)
+	list := make([]part, len(file)) // 每個檔案只寫入自己的位置, 結果的順序與檔案相同
+	each(len(file), func(i int) {
+		sheet, err := excel.Read(file[i], func(name string) bool { return strings.HasPrefix(name, "_") })
+
+		if err != nil {
+			list[i].err = err
+			return
+		} // if
+
+		for _, itor := range sheet {
+			item, issue := table.Parse(this.Config.Relative(file[i]), itor, this.Config.Tag)
+			list[i].issue = append(list[i].issue, issue...)
+
+			if item != nil {
+				list[i].item = append(list[i].item, item)
+			} // if
+		} // for
+	})
+	item := []*table.Table{}
+
+	for i, itor := range list {
+		item = append(item, itor.item...)
+		this.Issue = append(this.Issue, itor.issue...)
+
+		if itor.err != nil {
+			this.Unreadable = true
+			this.add(file[i], itor.err.Error())
+		} // if
+	} // for
+
+	complete := len(issue) == 0 && this.Unreadable == false
+	this.Issue = append(this.Issue, table.Check(item, complete)...)
+	this.Table = len(item)
+
+	for _, itor := range item {
+		this.Record += len(itor.Record)
+	} // for
+
+	if len(this.Issue) > 0 {
+		return item
+	} // if
+
+	if len(item) == 0 {
+		this.add(this.Config.Path, "找不到任何表格")
+	} else if slices.ContainsFunc(item, func(itor *table.Table) bool { return len(itor.Column) > 1 }) == false {
+		this.add(this.Config.Path, "所有表格都沒有欄位符合標籤「"+this.Config.Tag+"」")
+	} // if
+
+	return item
+}
+
+// output 產生內容, 並寫入或比較輸出目錄
+func (this *Result) output(item []*table.Table, write bool) {
+	compare := output.Compare
+
+	if write {
+		compare = output.Prepare
+	} // if
+
+	prepare := func(directory string, file []render.File) {
+		change, err := compare(directory, file)
+
+		if err != nil {
+			this.add(directory, err.Error())
+			return
+		} // if
+
+		this.Change = append(this.Change, change)
+	}
+
+	if this.Config.Code != "" {
+		file, err := render.Go(item)
+
+		if err != nil {
+			this.add(this.Config.Code, err.Error())
+			return
+		} // if
+
+		prepare(this.Config.Code, file)
+	} // if
+
+	file := make([]render.File, len(item))
+	each(len(item), func(i int) { file[i] = render.JSON(item[i]) })
+	prepare(this.Config.Data, file)
+
+	if write == false || len(this.Issue) > 0 { // 所有目錄都準備好才寫入
+		return
+	} // if
+
+	for _, itor := range this.Change {
+		if err := itor.Apply(); err != nil {
+			this.add(itor.Directory, err.Error())
+			return
+		} // if
+	} // for
+}
+
+// each 同時執行多個工作, 數量不超過處理器的數量
+func each(count int, run func(i int)) {
+	group := sync.WaitGroup{}
+	limit := make(chan struct{}, runtime.GOMAXPROCS(0))
+
+	for i := range count {
+		limit <- struct{}{}
+		group.Go(func() {
+			defer func() { <-limit }()
+			run(i)
+		})
+	} // for
+
+	group.Wait()
+}
+
+// path 取得輸出檔案相對於設定檔目錄的路徑
+func (this *Result) path(directory, name string) string {
+	return this.Config.Relative(filepath.Join(directory, name))
+}
+
+// Path 列出要寫入與刪除的檔案, 使用相對於設定檔目錄的路徑
+func (this *Result) Path() (write, remove []string) {
+	for _, itor := range this.Change {
+		for _, name := range itor.Write {
+			write = append(write, this.path(itor.Directory, name))
+		} // for
+
+		for _, name := range itor.Delete {
+			remove = append(remove, this.path(itor.Directory, name))
+		} // for
+	} // for
+
+	return write, remove
+}

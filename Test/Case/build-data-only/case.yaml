@@ -1,0 +1,6 @@
+rule: 1.1.命令與設定#設定檔
+stdout: |
+  ✓ 1 張表格，1 筆資料，更新 2 個檔案（0.00 秒）
+
+    out/json/.sheeter
+    out/json/skill.json

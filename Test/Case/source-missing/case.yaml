@@ -1,0 +1,8 @@
+rule: 1.1.命令與設定#設定檔
+exit: 1
+stdout: ""
+stderr: |
+  ✗ 1 個錯誤
+
+    excel
+      找不到檔案或目錄，請確認設定檔的「source」

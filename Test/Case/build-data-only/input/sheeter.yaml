@@ -1,0 +1,3 @@
+source: ['gamedata\Skill.xlsx']
+tag: B
+data: 'out\json'
