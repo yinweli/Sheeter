@@ -2,9 +2,12 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"os"
 	"path/filepath"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
@@ -39,6 +42,8 @@ func TestRun(t *testing.T) {
 		{"打錯命令", []string{"biuld"}, 1, "", "沒有「biuld」這個命令"},
 		{"build 的說明", []string{"build", "--help"}, 0, "sheeter build --config", ""},
 		{"check 的說明", []string{"check", "-h"}, 0, "sheeter check --config", ""},
+		{"watch 的說明", []string{"watch", "--help"}, 0, "sheeter watch --config", ""},
+		{"watch 不在終端機", []string{"watch"}, 1, "", "watch 只能在終端機使用，CI 請使用 build 或 check"},
 		{"version 的說明", []string{"version", "--help"}, 0, "顯示 Sheeter 的版本", ""},
 		{"打錯旗標", []string{"build", "--tags", "B"}, 1, "", "不認得的旗標「--tags」"},
 		{"version 沒有旗標", []string{"version", "--tag", "B"}, 1, "", "不認得的旗標「--tag」"},
@@ -122,4 +127,41 @@ func TestGitHubWorkspace(t *testing.T) {
 	stdout := &bytes.Buffer{}
 	require.Equal(t, 1, run([]string{"build", "--config", filepath.Join(root, "game", "sheeter.yaml")}, stdout, &bytes.Buffer{}))
 	require.Equal(t, "::error file=game/none::找不到檔案或目錄，請確認設定檔的「source」\n", stdout.String())
+}
+
+func TestWatch(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		root := t.TempDir()
+		path := filepath.Join(root, "Skill.xlsx")
+		write := func(id any, after string) {
+			require.NoError(t, workbook.Write(path, []workbook.Sheet{{Name: "Skill", Row: [][]any{{nil, nil, "B"}, {nil, "int", "int"}, {nil, "ID", "Cost"}, {nil}, {nil, id, 1}}}}))
+			require.NoError(t, os.WriteFile(filepath.Join(root, "sheeter.yaml"), []byte("source: [.]\ntag: B\ndata: sheetdata\n"+after), 0o600))
+		}
+		write(311, "")
+		stdout, stderr := &bytes.Buffer{}, &bytes.Buffer{}
+		screen := &screen{stdout: stdout, stderr: stderr}
+		ctx, cancel := context.WithCancel(t.Context())
+		done := make(chan struct{})
+
+		go func() {
+			screen.watch(ctx, build.Option{Config: filepath.Join(root, "sheeter.yaml")})
+			close(done)
+		}()
+
+		time.Sleep(3 * time.Second)
+		synctest.Wait()
+		require.Regexp(t, `^Sheeter 監看中，按 Ctrl\+C 結束\n\nSheeter 監看中，按 Ctrl\+C 結束\n\n✓ \d\d:\d\d:\d\d  1 張表格，1 筆資料，更新 2 個檔案（\d\.\d\d 秒）\n`, stdout.String())
+		require.Empty(t, stderr.String())
+		write("三", "")
+		time.Sleep(3 * time.Second)
+		synctest.Wait()
+		require.Regexp(t, `^✗ \d\d:\d\d:\d\d  1 個錯誤，輸出仍是上一次成功的內容\n\n  Skill.xlsx › Skill › B5   ID\n    「三」不是整數\n$`, stderr.String())
+		stderr.Reset()
+		write(312, "after: [no-such-program]\n")
+		time.Sleep(3 * time.Second)
+		synctest.Wait()
+		require.Regexp(t, `^\n✗ \d\d:\d\d:\d\d  後續檢查失敗，檔案已經更新（無法執行 no-such-program`, stderr.String())
+		cancel()
+		<-done
+	})
 }

@@ -1,8 +1,11 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"io"
+	"os"
+	"os/signal"
 	"runtime/debug"
 	"strings"
 
@@ -17,6 +20,7 @@ const usage = `Sheeter 把 Excel 表格轉成 JSON 資料與 Go 程式碼
 命令：
   build     檢查表格並產生檔案
   check     檢查表格，並確認產生的檔案是最新的，不寫入檔案
+  watch     監看表格，每次存檔後自動產生檔案
   version   顯示版本
 
 查看命令的說明：
@@ -50,6 +54,18 @@ const usageCheck = `檢查表格，並確認產生的檔案是最新的，不寫
   sheeter check --config game/sheeter.yaml
 `
 
+const usageWatch = `監看表格與設定檔，每次存檔後自動檢查並產生檔案，按 Ctrl+C 結束
+
+在 Windows 的檔案總管雙擊 sheeter.exe 時，也會執行這個命令。
+
+用法：
+  sheeter watch [旗標]
+` + usageFlag + `
+範例：
+  sheeter watch
+  sheeter watch --config game/sheeter.yaml
+`
+
 const usageVersion = `顯示 Sheeter 的版本
 
 用法：
@@ -66,7 +82,7 @@ func run(arg []string, stdout, stderr io.Writer) int {
 		return 1
 	} // if
 
-	help := map[string]string{"build": usageBuild, "check": usageCheck, "version": usageVersion}
+	help := map[string]string{"build": usageBuild, "check": usageCheck, "watch": usageWatch, "version": usageVersion}
 	name, arg := arg[0], arg[1:]
 
 	if name == "help" || name == "--help" || name == "-h" {
@@ -97,10 +113,21 @@ func run(arg []string, stdout, stderr io.Writer) int {
 
 	switch name {
 	case "build":
-		return screen.execute(option, true)
+		return screen.execute(context.Background(), option, true)
 
 	case "check":
-		return screen.execute(option, false)
+		return screen.execute(context.Background(), option, false)
+
+	case "watch":
+		if _, ok := terminal(stdout); ok == false { // 避免 CI 卡住
+			_, _ = fmt.Fprintln(stderr, "watch 只能在終端機使用，CI 請使用 build 或 check")
+			return 1
+		} // if
+
+		ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
+		defer cancel()
+		screen.watch(ctx, option)
+		return 0
 
 	default:
 		_, _ = fmt.Fprintln(stdout, "sheeter "+version())

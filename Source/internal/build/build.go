@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/yinweli/Sheeter/v4/Source/internal/config"
 	"github.com/yinweli/Sheeter/v4/Source/internal/excel"
@@ -32,11 +33,13 @@ type Result struct {
 	Change     []*output.Change // 各輸出目錄的改變
 	Issue      []report.Issue   // 錯誤, 已排序
 	Unreadable bool             // 有 Excel 檔案無法讀取
+	Elapsed    time.Duration    // 花費的時間
 }
 
 // Run 檢查表格並產生檔案; write 是 false 時只比較, 不寫入檔案
-func Run(option Option, write bool) Result {
-	result := Result{}
+func Run(option Option, write bool) (result Result) {
+	start := time.Now()
+	defer func() { result.Elapsed = time.Since(start) }()
 	result.Config, result.Issue = config.Load(option.Config, option.Tag)
 
 	if result.Config == nil {
