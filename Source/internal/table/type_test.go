@@ -1,6 +1,7 @@
 package table
 
 import (
+	"math"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -75,7 +76,7 @@ func TestTypeParse(t *testing.T) {
 		{"float", cell(nil), float32(0)},
 		{"float", cell("0.1"), float32(0.1)},
 		{"float", percent, float32(0.5)},
-		{"float", cell("-0"), float32(0)},
+		{"float", cell("0.0e5"), float32(0)},
 		{"double", cell(nil), float64(0)},
 		{"double", cell("1e39"), 1e39},
 		{"double", number("1.1000000000000001"), 1.1},
@@ -115,6 +116,10 @@ func TestTypeParse(t *testing.T) {
 	}{
 		{"bool", cell("yes"), "「yes」不是布林值，請填 true 或 false"},
 		{"bool", cell(2), "「2」不是布林值，請填 true 或 false"},
+		{"bool", cell("\u200Btrue"), "「\u200Btrue」不是布林值，請填 true 或 false（內容含有看不見的字元，請刪除後重新輸入）"},
+		{"int", cell("5\u200B"), "「5\u200B」不是整數（內容含有看不見的字元，請刪除後重新輸入）"},
+		{"int", cell("9999999999x"), "「9999999999x」不是整數"},
+		{"int", number("999999999999999.9"), "「999999999999999.9」不是整數"},
 		{"int", cell("三"), "「三」不是整數"},
 		{"int", cell("1.5"), "「1.5」不是整數"},
 		{"int", cell(1.5), "「1.5」不是整數"},
@@ -125,6 +130,10 @@ func TestTypeParse(t *testing.T) {
 		{"int", number("1E+15"), "「1000000000000000」超出 int 的範圍"},
 		{"long", cell("9223372036854775808"), "「9223372036854775808」超出 long 的範圍"},
 		{"long", number("1000000000000000"), "超過 15 位的整數會被 Excel 改變，請把儲存格改成文字格式再重新輸入"},
+		{"long", number("-1000000000000000"), "超過 15 位的整數會被 Excel 改變，請把儲存格改成文字格式再重新輸入"},
+		{"float", cell("1\u00A05"), "「1\u00A05」不是數字（內容含有看不見的字元，請刪除後重新輸入）"},
+		{"float", cell("1e-50"), "「1e-50」超出 float 的範圍"},
+		{"double", cell("-0.1e-400"), "「-0.1e-400」超出 double 的範圍"},
 		{"float", cell("NaN"), "「NaN」不是數字"},
 		{"float", cell("Inf"), "「Inf」不是數字"},
 		{"float", cell("0x1p2"), "「0x1p2」不是數字"},
@@ -160,6 +169,11 @@ func TestTypeParse(t *testing.T) {
 		_, err = kind.Parse(itor.cell)
 		require.EqualError(t, err, itor.expected, "%s %+v", itor.kind, itor.cell)
 	} // for
+
+	// -0 輸出 0
+	zero, err := Type{Name: "double"}.Parse(cell("-0"))
+	require.NoError(t, err)
+	require.False(t, math.Signbit(zero.(float64)))
 
 	// 日期格式的儲存格中, 內容是文字時照文字處理
 	kind, err := ParseType("string")

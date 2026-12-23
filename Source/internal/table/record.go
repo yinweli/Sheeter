@@ -35,12 +35,16 @@ func (this *parser) record() {
 			continue
 		} // if
 
-		if ended == false && row.Index != next {
-			ended = true
-			this.add(row.Index, check[first], "前面有空白列，這裡以後的資料不會輸出")
-		} // if
+		for ended == false && next < row.Index {
+			if slices.ContainsFunc(check, func(itor int) bool { return this.covered(next, itor) }) == false {
+				ended = true
+				this.add(row.Index, check[first], "前面有空白列，這裡以後的資料不會輸出")
+			} // if
 
-		next++
+			next++
+		} // for
+
+		next = row.Index + 1
 		mode := strings.TrimSpace(line[columnOutput].Text)
 
 		if strings.EqualFold(mode, "ignore") {
@@ -50,6 +54,8 @@ func (this *parser) record() {
 		if ended { // 已經回報過, 只留下索引, 避免引用這些資料的表格也出現錯誤
 			if key, err := this.key(line); err == nil {
 				this.table.Key[key] = row.Index
+			} else {
+				this.table.Unsure = true
 			} // if
 
 			continue
@@ -84,17 +90,17 @@ func (this *parser) line(row int, line []excel.Cell) {
 	record := Record{Row: row, Value: make([]any, len(this.table.Column))}
 	key, err := this.key(line)
 
-	if err == nil {
-		if other, ok := this.table.Key[key]; ok {
-			err = fmt.Errorf("索引「%v」與第 %d 列重複", key, other)
-		} else {
-			this.table.Key[key] = row
-			record.Value[0] = key
-		} // if
-	} // if
-
 	if err != nil {
-		this.add(row, columnKey, err.Error())
+		this.table.Unsure = true
+
+		if blank(line[columnKey]) == false || this.covered(row, columnKey) == false {
+			this.add(row, columnKey, err.Error())
+		} // if
+	} else if other, ok := this.table.Key[key]; ok {
+		this.add(row, columnKey, fmt.Sprintf("索引「%v」與第 %d 列重複", key, other))
+	} else {
+		this.table.Key[key] = row
+		record.Value[0] = key
 	} // if
 
 	for i, itor := range this.table.Column[1:] {

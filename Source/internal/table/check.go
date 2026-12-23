@@ -101,6 +101,10 @@ func checkType(item *Table, column Column, exist map[string][]*Table, complete b
 
 // checkValue 檢查引用的內容; index 是欄位在輸出欄位中的順序
 func checkValue(item *Table, index int, target *Table, issue *[]report.Issue) {
+	if target.Unsure { // 已經回報過索引的錯誤, 找不到的可能就是那一個
+		return
+	} // if
+
 	column := item.Column[index]
 
 	for _, itor := range item.Record {

@@ -113,6 +113,13 @@ func TestParseHeader(t *testing.T) {
 		{"合併標籤", merge([][]any{{nil, nil, "B"}, {nil, "int", "int", "int"}, {nil, "ID", "Cost", "Gain"}}, excel.Range{Top: 1, Left: 3, Bottom: 1, Right: 4}), []report.Issue{
 			at("C1", "Cost", "不可使用合併儲存格"),
 		}},
+		{"合併多個表頭只回報一次", merge([][]any{{nil, nil, "B", "B"}, {nil, "int", "int"}, {nil, "ID", "Cost"}}, excel.Range{Top: 2, Left: 3, Bottom: 3, Right: 4}), []report.Issue{
+			at("C2", "Cost", "不可使用合併儲存格"),
+		}},
+		{"從沒有標籤的欄位合併", merge([][]any{{nil, nil, nil, "B"}, {nil, "int", nil, "int"}, {nil, "ID", nil, "Cost"}}, excel.Range{Top: 4, Left: 3, Bottom: 5, Right: 4}), []report.Issue{
+			at("C4", "", "不可使用合併儲存格"),
+		}},
+		{"索引欄的標籤列可以合併", merge([][]any{{"標籤"}, {nil, "int"}, {nil, "ID"}}, excel.Range{Top: 1, Left: 1, Bottom: 1, Right: 2}), nil},
 		{"沒有標籤的欄位可以合併", merge([][]any{{nil, nil, nil}, {nil, "int", "筆記"}, {nil, "ID"}}, excel.Range{Top: 2, Left: 3, Bottom: 3, Right: 4}), nil},
 		{"表頭有錯時不檢查資料", sheet("Card", [][]any{{nil, nil, "B"}, {nil, "int", "Int"}, {nil, "ID", "Cost"}, {nil}, {"亂填", "三", "三"}}), []report.Issue{
 			at("C2", "Cost", "不認得型別「Int」"),
@@ -171,6 +178,13 @@ func TestParseRecord(t *testing.T) {
 		{"第一列就是空白列", [][]any{{}, {"ignore"}}, nil, []report.Issue{
 			at("A6", "", "前面有空白列，這裡以後的資料不會輸出"),
 		}, map[any]int{}},
+		{"索引是公式", [][]any{{nil, 101}, {nil, excel.Cell{Kind: excel.KindNoResult}}, {nil, 102}}, nil, []report.Issue{
+			at("B6", "ID", "公式沒有計算結果，請用 Excel 開啟並存檔"),
+		}, map[any]int{int32(101): 5, int32(102): 7}},
+		{"合併造成的空白不重複回報", [][]any{{nil, 101, 1}, {nil, nil, 2}, {nil, 102, 3}, {}, {nil, 103, 5}}, []excel.Range{{Top: 5, Left: 2, Bottom: 6, Right: 2}, {Top: 7, Left: 3, Bottom: 8, Right: 3}}, []report.Issue{
+			at("B5", "ID", "不可使用合併儲存格"),
+			at("C7", "Cost", "不可使用合併儲存格"),
+		}, map[any]int{int32(101): 5, int32(102): 7, int32(103): 9}},
 		{"合併儲存格", [][]any{{nil, 101, 1}, {nil, 102}}, []excel.Range{{Top: 5, Left: 3, Bottom: 6, Right: 3}}, []report.Issue{
 			at("C5", "Cost", "不可使用合併儲存格"),
 		}, map[any]int{int32(101): 5, int32(102): 6}},
@@ -262,4 +276,10 @@ func sheet(name string, row [][]any) excel.Sheet {
 func at(position, field, message string) report.Issue {
 	row, _ := strconv.Atoi(position[1:])
 	return report.Issue{File: "Card.xlsx", Sheet: "Card", Row: row, Column: int(position[0]-'A') + 1, Field: field, Message: message}
+}
+
+// TestParseFileName 測試檔名有錯時仍會檢查資料
+func TestParseFileName(t *testing.T) {
+	_, issue := Parse("卡牌.xlsx", sheet("Card", [][]any{{nil}, {nil, "int"}, {nil, "ID"}, {nil}, {nil, "三"}}), "B")
+	require.Len(t, issue, 2)
 }

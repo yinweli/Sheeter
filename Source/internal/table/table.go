@@ -27,6 +27,7 @@ type Table struct {
 	File   string      // 檔案路徑
 	Sheet  string      // 工作表名稱
 	Broken bool        // 表頭有錯, 沒有檢查資料
+	Unsure bool        // 有索引無法解析, 不能確定缺少哪些索引
 	Column []Column    // 輸出的欄位, 第一個是索引
 	Hidden []Column    // 有標籤但這次不輸出的欄位
 	Record []Record    // 輸出的資料
@@ -144,6 +145,10 @@ func (this *parser) header() {
 	} // for
 
 	for _, itor := range this.sheet.Merge {
+		if itor.Bottom == rowTag && itor.Right <= columnKey { // 輸出欄與索引欄的標籤列不檢查
+			continue
+		} // if
+
 		if itor.Top < rowData && this.touch(itor, func(column int) bool { _, ok := this.field[column]; return ok }) {
 			this.add(itor.Top, itor.Left, "不可使用合併儲存格")
 		} // if
@@ -177,7 +182,7 @@ func (this *parser) column(column int, head [rowData]map[int]excel.Cell, exist m
 		} // switch
 	} // if
 
-	if nameErr != nil {
+	if nameErr != nil && (name != "" || this.covered(rowName, column) == false) {
 		this.add(rowName, column, nameErr.Error())
 	} // if
 
@@ -208,7 +213,7 @@ func (this *parser) column(column int, head [rowData]map[int]excel.Cell, exist m
 		err = fmt.Errorf("索引的型別只能是 int、long 或 string")
 	} // if
 
-	if err != nil {
+	if err != nil && (kindText != "" || this.covered(rowType, column) == false) {
 		this.add(rowType, column, err.Error())
 	} // if
 
@@ -240,6 +245,14 @@ func (this *parser) touch(area excel.Range, match func(column int) bool) bool {
 	} // for
 
 	return false
+}
+
+// covered 是否被合併儲存格蓋住; 內容在合併範圍的左上角, 所以空白是合併造成的, 不必再回報
+func (this *parser) covered(row, column int) bool {
+	return slices.ContainsFunc(this.sheet.Merge, func(itor excel.Range) bool {
+		inside := row >= itor.Top && row <= itor.Bottom && column >= itor.Left && column <= itor.Right
+		return inside && (row != itor.Top || column != itor.Left)
+	})
 }
 
 // text 取得表頭的文字

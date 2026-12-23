@@ -30,6 +30,7 @@ func TestCheckName(t *testing.T) {
 
 func TestCheckReference(t *testing.T) {
 	skill := parse(t, "Skill.xlsx", "int", "string", []any{nil, 311, "重擊"}, []any{"ignore", 312, "還沒想好"}, []any{nil, 313, "治療"})
+	stage := parse(t, "Stage.xlsx", "long", "string", []any{nil, 1, "一"})
 	setting := parse(t, "Setting.xlsx", "string", "string", []any{nil, "Start", "1"})
 	testcase := []struct {
 		name     string
@@ -45,6 +46,8 @@ func TestCheckReference(t *testing.T) {
 			at("C5", "Value", "找不到「305」，表格 Skill 沒有這個索引"),
 			at("C5", "Value", "找不到「306」，表格 Skill 沒有這個索引"),
 		}},
+		{"long", "long>Stage", []any{1, 0, 2}, []report.Issue{at("C7", "Value", "找不到「2」，表格 Stage 沒有這個索引")}},
+		{"long 陣列", "long[]>Stage", []any{"1,0", "1,2"}, []report.Issue{at("C6", "Value", "找不到「2」，表格 Stage 沒有這個索引")}},
 		{"文字", "string>Setting", []any{"Start", nil, "start"}, []report.Issue{at("C7", "Value", "找不到「start」，表格 Setting 沒有這個索引")}},
 		{"文字的 0", "string[]>Setting", []any{"0"}, []report.Issue{at("C5", "Value", "找不到「0」，表格 Setting 沒有這個索引")}},
 		{"找不到表格", "int>Skil", []any{311}, []report.Issue{at("C2", "Value", "找不到表格「Skil」")}},
@@ -63,7 +66,7 @@ func TestCheckReference(t *testing.T) {
 
 			card := parse(t, "Card.xlsx", "int", itor.kind, row...)
 			card.Name, card.Sheet = "Card", "Card"
-			issue := Check([]*Table{card, skill, setting}, true)
+			issue := Check([]*Table{card, skill, stage, setting}, true)
 			report.Sort(issue)
 			require.Equal(t, itor.expected, issue)
 		})
@@ -94,6 +97,28 @@ func TestCheckChain(t *testing.T) {
 	half, issue := Parse("Skill.xlsx", sheet("Skill", [][]any{{nil, nil, "B"}, {nil, "int", "int"}, {nil, "ID", "Cost"}, {nil}, {nil, 311, "三"}, {nil, 305}}), "B")
 	require.Len(t, issue, 1)
 	require.Empty(t, Check([]*Table{card, half}, true))
+
+	// 有索引無法解析時, 不知道缺少哪些索引
+	for _, itor := range [][][]any{{{nil, "311x"}}, {{nil, nil, 1}}, {{nil, 0}}, {{nil, 1}, {}, {nil, "31l"}}} {
+		half, issue = Parse("Skill.xlsx", sheet("Skill", append([][]any{{nil, nil, "B"}, {nil, "int", "int"}, {nil, "ID", "Cost"}, {nil}}, itor...)), "B")
+		require.Len(t, issue, 1)
+		require.Empty(t, Check([]*Table{card, half}, true))
+	} // for
+
+	// 索引重複時仍然知道有哪些索引
+	half, issue = Parse("Skill.xlsx", sheet("Skill", [][]any{{nil}, {nil, "int"}, {nil, "ID"}, {nil}, {nil, 311}, {nil, 311}}), "B")
+	require.Len(t, issue, 1)
+	require.Len(t, Check([]*Table{card, half}, true), 1)
+
+	// 引用的內容有錯時不重複回報
+	wrong, issue := Parse("Guest.xlsx", sheet("Guest", [][]any{{nil, nil, "B"}, {nil, "int", "int>Card"}, {nil, "ID", "CardID"}, {nil}, {nil, 1, "三"}}), "B")
+	require.Len(t, issue, 1)
+	require.Empty(t, Check([]*Table{wrong, parse(t, "Card.xlsx", "int", "string")}, true))
+
+	// 檔名有錯時, 不知道引用的是不是這張表格
+	unnamed, issue := Parse("技能.xlsx", sheet("Skill", [][]any{{nil}, {nil, "int"}, {nil, "ID"}}), "B")
+	require.Len(t, issue, 1)
+	require.Empty(t, Check([]*Table{card, unnamed}, true))
 
 	// 名稱重複時不知道引用的是哪一張
 	first, second := parse(t, "a/Skill.xlsx", "int", "string"), parse(t, "b/Skill.xlsx", "int", "string")
