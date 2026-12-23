@@ -65,6 +65,11 @@ func Go(item []*table.Table) (file []File, err error) {
 // comment 整理成一行註解; 換行改為空格, 並移除 Go 原始碼不允許的字元
 func comment(text string) string {
 	text = strings.Join(strings.Fields(text), " ")
+
+	if strings.HasPrefix(text, "+build") { // Go 會把它當成編譯條件
+		text = "註解：" + text
+	} // if
+
 	return strings.Map(func(itor rune) rune {
 		if unicode.IsControl(itor) || itor == '\uFEFF' {
 			return -1

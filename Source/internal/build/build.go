@@ -2,6 +2,8 @@
 package build
 
 import (
+	"fmt"
+	"os"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -48,6 +50,7 @@ func Run(option Option, write bool) Result {
 
 	if len(result.Issue) == 0 {
 		result.output(item, write)
+		report.Sort(result.Issue)
 	} // if
 
 	return result
@@ -130,6 +133,14 @@ func (this *Result) output(item []*table.Table, write bool) {
 	prepare := func(directory string, file []render.File) {
 		change, err := compare(directory, file)
 
+		if list, ok := err.(interface{ Unwrap() []error }); ok { // 一次回報所有的檔案
+			for _, itor := range list.Unwrap() {
+				this.add(directory, itor.Error())
+			} // for
+
+			return
+		} // if
+
 		if err != nil {
 			this.add(directory, err.Error())
 			return
@@ -154,6 +165,19 @@ func (this *Result) output(item []*table.Table, write bool) {
 	prepare(this.Config.Data, file)
 
 	if write == false || len(this.Issue) > 0 { // 所有目錄都準備好才寫入
+		return
+	} // if
+
+	// 目錄存在後才能確認是否相同, 例如 Windows 會忽略檔名結尾的點
+	for _, itor := range this.Change {
+		if err := os.MkdirAll(itor.Directory, 0o755); err != nil {
+			this.add(itor.Directory, fmt.Sprintf("無法建立輸出目錄（%v）", err))
+			return
+		} // if
+	} // for
+
+	if this.Config.Shared() {
+		this.add(this.Config.Path, config.SharedMessage)
 		return
 	} // if
 

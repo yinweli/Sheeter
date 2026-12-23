@@ -90,7 +90,7 @@ func TestCase(t *testing.T) {
 			item := load(t, source)
 			root := filepath.Join(t.TempDir(), "我的 遊戲") // 路徑一律包含空格與中文
 			install(t, filepath.Join(source, "input"), root)
-			before := read(t, root)
+			before, directory := read(t, root), folder(t, root)
 
 			if len(item.Command) == 0 {
 				item.Command = []string{"build"}
@@ -113,6 +113,7 @@ func TestCase(t *testing.T) {
 
 			if _, err := os.Stat(expect); err != nil {
 				require.Equal(t, before, read(t, root))
+				require.Equal(t, directory, folder(t, root))
 				return
 			} // if
 
@@ -227,6 +228,20 @@ func read(t *testing.T, root string) map[string]string {
 
 		data, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(path)))
 		result[path] = string(data)
+		return err
+	}))
+	return result
+}
+
+// folder 列出所有的子目錄
+func folder(t *testing.T, root string) []string {
+	t.Helper()
+	result := []string{}
+	require.NoError(t, fs.WalkDir(os.DirFS(root), ".", func(path string, entry fs.DirEntry, err error) error {
+		if err == nil && entry.IsDir() {
+			result = append(result, path)
+		} // if
+
 		return err
 	}))
 	return result

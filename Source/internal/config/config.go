@@ -28,6 +28,9 @@ type Config struct {
 	After     []string // 成功後執行的命令
 }
 
+// SharedMessage 輸出目錄相同的錯誤訊息
+const SharedMessage = "「code」與「data」不可是同一個目錄"
+
 var tagRule = regexp.MustCompile(`^[A-Za-z0-9]+$`)
 
 // Load 讀取設定檔; tag 不是空字串時取代設定檔的標籤
@@ -86,8 +89,8 @@ func Load(path, tag string) (result *Config, issue []report.Issue) {
 	if result.Data != "" {
 		result.Data = result.absolute(result.Data)
 
-		if strings.EqualFold(result.Code, result.Data) { // 有些平台的檔名不分大小寫, 所以一律視為相同
-			load.add(0, "「code」與「data」不可是同一個目錄")
+		if result.Shared() {
+			load.add(0, SharedMessage)
 		} // if
 	} // if
 
@@ -96,6 +99,12 @@ func Load(path, tag string) (result *Config, issue []report.Issue) {
 	} // if
 
 	return result, nil
+}
+
+// Shared 程式碼與 JSON 的輸出目錄是否相同; 目錄已經存在時, 也能認出連結與其他寫法
+func (this *Config) Shared() bool {
+	// 有些平台的檔名不分大小寫, 所以一律視為相同
+	return this.Code != "" && (strings.EqualFold(this.Code, this.Data) || same(this.Code, this.Data))
 }
 
 // Relative 取得相對於設定檔目錄的路徑, 使用 /
@@ -150,7 +159,7 @@ func (this *loader) parse(data []byte) bool {
 	} // if
 
 	for i := 0; i+1 < len(body.Content); i += 2 {
-		key, value := body.Content[i], body.Content[i+1]
+		key, value := body.Content[i], follow(body.Content[i+1])
 
 		if slices.Contains([]string{"source", "tag", "code", "data", "after"}, key.Value) == false {
 			this.add(key.Line, "不認得設定「%s」", key.Value)
@@ -208,6 +217,8 @@ func (this *loader) list(name string, required bool) []string {
 	result := []string{}
 
 	for i, itor := range node.Content {
+		itor = follow(itor)
+
 		switch {
 		case name == "after" && i == 0 && filled(itor) == false:
 			this.add(itor.Line, "設定「after」的第一項必須是程式的名稱或路徑")
@@ -224,6 +235,15 @@ func (this *loader) list(name string, required bool) []string {
 	} // for
 
 	return result
+}
+
+// follow 取得別名指向的內容
+func follow(node *yaml.Node) *yaml.Node {
+	if node.Kind == yaml.AliasNode {
+		return node.Alias
+	} // if
+
+	return node
 }
 
 // filled 是否為有內容的文字

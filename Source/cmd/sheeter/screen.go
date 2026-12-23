@@ -54,7 +54,13 @@ func (this *screen) execute(option build.Option, write bool) int {
 		} // if
 
 		message += fmt.Sprintf("（%v）", err)
+		_, _ = fmt.Fprintln(this.stderr) // 後續檢查的輸出不一定以換行結尾
 		this.failed(message, "")
+
+		if os.Getenv("GITHUB_ACTIONS") == "true" { // 註記必須在行首
+			_, _ = fmt.Fprintln(this.stdout)
+		} // if
+
 		this.github(option, []report.Issue{{Message: message}})
 		return 1
 	} // if

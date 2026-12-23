@@ -52,3 +52,31 @@ func TestAfter(t *testing.T) {
 	require.NoError(t, After(&config.Config{Directory: directory, After: []string{`.\tool.exe`}}, stdout, stderr))
 	require.Contains(t, stdout.String(), "game")
 }
+
+// TestAfterPath 測試只寫名稱時從 PATH 尋找, 不使用目前目錄中同名的程式
+func TestAfterPath(t *testing.T) {
+	t.Setenv("SHEETER_TEST_AFTER", "1")
+	t.Setenv("NoDefaultCurrentDirectoryInExePath", "")
+	require.NoError(t, os.Unsetenv("NoDefaultCurrentDirectoryInExePath")) // 有設定時 Windows 不會先找目前目錄
+	self, err := os.Executable()
+	require.NoError(t, err)
+	data, err := os.ReadFile(self)
+	require.NoError(t, err)
+	tool, current := t.TempDir(), t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(tool, "sheettool.exe"), data, 0o700))
+	require.NoError(t, os.WriteFile(filepath.Join(current, "sheettool.exe"), []byte("不能執行"), 0o700))
+	t.Chdir(current)
+	t.Setenv("PATH", tool)
+	stdout := &bytes.Buffer{}
+	require.NoError(t, After(&config.Config{Directory: current, After: []string{"sheettool.exe", "ok"}}, stdout, stdout))
+	require.Contains(t, stdout.String(), "ok")
+}
+
+// TestAfterScript 測試不執行批次檔, 因為 Windows 會交給命令列直譯器, 參數中的符號有特殊意義
+func TestAfterScript(t *testing.T) {
+	directory := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(directory, "check.cmd"), []byte("@exit /b 0\r\n"), 0o700))
+	err := After(&config.Config{Directory: directory, After: []string{"./check.cmd", "HP>0"}}, io.Discard, io.Discard)
+	require.EqualError(t, err, "不支援 .bat 與 .cmd，請直接指定要執行的程式")
+	require.NoFileExists(t, filepath.Join(directory, "0"))
+}

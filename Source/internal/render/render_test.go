@@ -114,6 +114,16 @@ func TestGo(t *testing.T) {
 	require.Equal(t, []string{"card.go", "gameSetting.go", "sheeter.go"}, name)
 }
 
+func TestComment(t *testing.T) {
+	require.Equal(t, "生命 上限", comment(" 生命\n上限\uFEFF "))
+	item := card(t)
+	item.Column[1].Note = "+build 建造花費"
+	file, err := Go([]*table.Table{item})
+	require.NoError(t, err)
+	require.Contains(t, string(file[0].Content), "// 註解：+build 建造花費\n")
+	require.NotContains(t, string(file[0].Content), "//go:build")
+}
+
 // TestGoLoad 編譯產生的程式碼, 並載入產生的 JSON
 func TestGoLoad(t *testing.T) {
 	root := t.TempDir()

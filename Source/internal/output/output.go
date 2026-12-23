@@ -27,13 +27,12 @@ type Change struct {
 	Write     []string          // 要寫入的檔名, 已排序
 	Delete    []string          // 要刪除的檔名, 已排序
 	content   map[string][]byte // 要寫入的內容
+	claim     []byte            // 寫入前先更新的清單, 包含舊的與這次的檔名; 沒有新的檔名時是 nil
 }
 
 // Compare 比較輸出目錄與檔案; CRLF 視為 LF, 因為 Git 在 Windows 上可能轉換換行
 func Compare(directory string, file []render.File) (change *Change, err error) {
-	return compare(directory, file, func(disk, content []byte) bool {
-		return bytes.Equal(bytes.ReplaceAll(disk, []byte("\r\n"), []byte("\n")), content)
-	})
+	return compare(directory, file, equal)
 }
 
 // Prepare 準備寫入輸出目錄, 還不會改變任何檔案
@@ -75,6 +74,20 @@ func (this *Change) Apply() error {
 			return fmt.Errorf("無法寫入 %s（%w）", itor, err)
 		} // if
 	} // for
+
+	// 先在清單記錄新的檔名, 中途失敗時, 下一次才知道這些檔案是 Sheeter 產生的
+	if this.claim != nil {
+		path, err := this.temp(this.claim)
+
+		if err == nil {
+			err = repeat(func() error { return os.Rename(path, filepath.Join(this.Directory, manifest)) })
+		} // if
+
+		if err != nil {
+			_ = os.Remove(path)
+			return fmt.Errorf("無法寫入 %s，可能是唯讀或正被其他程式使用（%w）", manifest, err)
+		} // if
+	} // if
 
 	// 先刪除再取代, 只有大小寫不同的檔名才會換成新的
 	for _, itor := range this.Delete {
@@ -155,16 +168,10 @@ func compare(directory string, file []render.File, same func(disk, content []byt
 	} // if
 
 	change = &Change{Directory: directory, content: map[string][]byte{}}
-	name := []string{}
+	name, other := []string{}, []string{} // 這次的檔名, 不是 Sheeter 產生的檔名
 
 	for _, itor := range file {
 		name = append(name, itor.Name)
-
-		for _, other := range disk {
-			if other != itor.Name && strings.EqualFold(other, itor.Name) && slices.Contains(disk, itor.Name) == false && contain(owned, other) == false {
-				return nil, foreign(other)
-			} // if
-		} // for
 
 		if slices.Contains(disk, itor.Name) {
 			data, err := read(filepath.Join(directory, itor.Name))
@@ -177,23 +184,49 @@ func compare(directory string, file []render.File, same func(disk, content []byt
 				continue
 			} // if
 
-			if contain(owned, itor.Name) == false {
-				return nil, foreign(itor.Name)
+			if own(owned, disk, itor.Name) == false && equal(data, itor.Content) == false {
+				other = append(other, itor.Name)
 			} // if
+		} else {
+			for _, v := range disk {
+				if strings.EqualFold(v, itor.Name) && own(owned, disk, v) == false {
+					other = append(other, v)
+				} // if
+			} // for
 		} // if
 
 		change.Write = append(change.Write, itor.Name)
 		change.content[itor.Name] = itor.Content
 	} // for
 
+	if len(other) > 0 {
+		slices.Sort(other)
+		issue := []error{}
+
+		for _, itor := range other {
+			issue = append(issue, fmt.Errorf("%s 已經存在，而且不是 Sheeter 產生的，請先移走", itor))
+		} // for
+
+		return nil, errors.Join(issue...)
+	} // if
+
 	for _, itor := range disk {
-		if slices.Contains(name, itor) == false && (slices.Contains(owned, itor) || contain(owned, itor) && (contain(name, itor) || insensitive(directory, itor))) {
-			change.Delete = append(change.Delete, itor)
+		if slices.Contains(name, itor) || own(owned, disk, itor) == false {
+			continue
 		} // if
+
+		if slices.Contains(owned, itor) == false && contain(name, itor) == false && insensitive(directory, itor) == false {
+			continue
+		} // if
+
+		if info, err := os.Lstat(filepath.Join(directory, itor)); err == nil && info.IsDir() { // Sheeter 不會產生目錄
+			continue
+		} // if
+
+		change.Delete = append(change.Delete, itor)
 	} // for
 
-	slices.Sort(name)
-	content := []byte(strings.Join(name, "\n") + "\n")
+	content := text(name)
 	data, err := read(filepath.Join(directory, manifest))
 
 	if err != nil || same(data, content) == false {
@@ -201,9 +234,25 @@ func compare(directory string, file []render.File, same func(disk, content []byt
 		change.content[manifest] = content
 	} // if
 
+	if slices.ContainsFunc(name, func(itor string) bool { return slices.Contains(owned, itor) == false }) {
+		change.claim = text(append(name, owned...))
+	} // if
+
 	slices.Sort(change.Write)
 	slices.Sort(change.Delete)
 	return change, nil
+}
+
+// equal 內容是否相同; CRLF 視為 LF
+func equal(disk, content []byte) bool {
+	return bytes.Equal(bytes.ReplaceAll(disk, []byte("\r\n"), []byte("\n")), content)
+}
+
+// text 產生清單的內容
+func text(name []string) []byte {
+	name = slices.Clone(name)
+	slices.Sort(name)
+	return []byte(strings.Join(slices.Compact(name), "\n") + "\n")
 }
 
 // list 列出目錄的內容; 目錄不存在時是空的
@@ -244,7 +293,7 @@ func readManifest(directory string) (name []string, err error) {
 		return nil, fmt.Errorf("無法讀取 %s（%w）", manifest, err)
 	} // if
 
-	for itor := range strings.Lines(string(data)) {
+	for itor := range strings.Lines(strings.TrimPrefix(string(data), "\uFEFF")) {
 		itor = strings.TrimSpace(itor)
 
 		if itor == "" {
@@ -259,6 +308,13 @@ func readManifest(directory string) (name []string, err error) {
 	} // for
 
 	return name, nil
+}
+
+// own 磁碟上的檔案是否為 Sheeter 產生的; 只有大小寫不同時也算, 除非清單中的檔案另外存在
+func own(owned, disk []string, name string) bool {
+	return slices.Contains(owned, name) || slices.ContainsFunc(owned, func(itor string) bool {
+		return strings.EqualFold(itor, name) && slices.Contains(disk, itor) == false
+	})
 }
 
 // contain 是否包含檔名, 不分大小寫
@@ -276,9 +332,4 @@ func insensitive(directory, name string) bool {
 
 	right, err := os.Stat(filepath.Join(directory, strings.ToUpper(name)))
 	return err == nil && os.SameFile(left, right)
-}
-
-// foreign 產生檔案不是 Sheeter 產生的錯誤
-func foreign(name string) error {
-	return fmt.Errorf("%s 已經存在，而且不是 Sheeter 產生的，請先移走", name)
 }

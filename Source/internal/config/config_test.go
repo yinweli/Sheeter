@@ -2,7 +2,9 @@ package config
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -161,4 +163,60 @@ func write(t *testing.T, root, name, data string) string {
 	require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o750))
 	require.NoError(t, os.WriteFile(path, []byte(data), 0o600))
 	return path
+}
+
+// TestFindLink 測試跟著目錄的連結進入, 不可無聲略過
+func TestFindLink(t *testing.T) {
+	root := t.TempDir()
+	other := t.TempDir()
+	require.NoError(t, os.MkdirAll(filepath.Join(root, "gamedata", "deep"), 0o750))
+	require.NoError(t, os.WriteFile(filepath.Join(other, "Guest.xlsx"), nil, 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "gamedata", "Card.xlsx"), nil, 0o600))
+	link(t, other, filepath.Join(root, "gamedata", "people"))
+	link(t, filepath.Join(root, "gamedata"), filepath.Join(root, "gamedata", "deep", "loop")) // 指向上層, 不可無限循環
+	config := &Config{Path: filepath.Join(root, "sheeter.yaml"), Directory: root, Source: []string{filepath.Join(root, "gamedata")}}
+	file, issue := config.Find()
+	require.Empty(t, issue)
+	require.Equal(t, []string{filepath.Join(root, "gamedata", "Card.xlsx"), filepath.Join(root, "gamedata", "people", "Guest.xlsx")}, file)
+
+	// 連結的目標不存在
+	require.NoError(t, os.RemoveAll(other))
+	_, issue = config.Find()
+	require.Equal(t, []report.Issue{{File: "gamedata/people", Message: "連結指向的位置不存在"}}, issue)
+}
+
+// TestLoadShared 測試 code 與 data 的路徑不同, 實際上是同一個目錄
+func TestLoadShared(t *testing.T) {
+	root := t.TempDir()
+	require.NoError(t, os.Mkdir(filepath.Join(root, "sheetdata"), 0o750))
+	link(t, filepath.Join(root, "sheetdata"), filepath.Join(root, "sheet"))
+	path := filepath.Join(root, "sheeter.yaml")
+	require.NoError(t, os.WriteFile(path, []byte("source: [gamedata]\ntag: B\ncode: sheet\ndata: sheetdata\n"), 0o600))
+	_, issue := Load(path, "")
+	require.Equal(t, []report.Issue{{File: "sheeter.yaml", Message: "「code」與「data」不可是同一個目錄"}}, issue)
+}
+
+func TestLoadAlias(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "sheeter.yaml")
+	require.NoError(t, os.WriteFile(path, []byte("source: &list [gamedata]\ntag: B\ndata: &data sheetdata\nafter: [tool, *data]\n"), 0o600))
+	config, issue := Load(path, "")
+	require.Empty(t, issue)
+	require.Equal(t, []string{"tool", "sheetdata"}, config.After)
+	require.NoError(t, os.WriteFile(path, []byte("source: &list [gamedata]\ntag: B\ndata: sheetdata\nafter: *list\n"), 0o600))
+	config, issue = Load(path, "")
+	require.Empty(t, issue)
+	require.Equal(t, []string{"gamedata"}, config.After)
+}
+
+// link 建立目錄的連結; Windows 建立符號連結需要權限, 所以使用 junction
+func link(t *testing.T, target, path string) {
+	t.Helper()
+
+	if runtime.GOOS != "windows" {
+		require.NoError(t, os.Symlink(target, path))
+		return
+	} // if
+
+	output, err := exec.CommandContext(t.Context(), "cmd", "/c", "mklink", "/J", path, target).CombinedOutput()
+	require.NoError(t, err, string(output))
 }

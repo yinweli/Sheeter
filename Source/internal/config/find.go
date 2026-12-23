@@ -1,6 +1,7 @@
 package config
 
 import (
+	"cmp"
 	"fmt"
 	"io/fs"
 	"os"
@@ -35,21 +36,7 @@ func (this *Config) Find() (file []string, issue []report.Issue) {
 			continue
 		} // if
 
-		// 使用 DirFS 是因為 source 可能是指向目錄的捷徑, filepath.WalkDir 不會進入
-		_ = fs.WalkDir(os.DirFS(itor), ".", func(path string, entry fs.DirEntry, err error) error {
-			target := filepath.Join(itor, filepath.FromSlash(path))
-
-			if err != nil {
-				add(target, fmt.Sprintf("無法讀取目錄（%v）", err))
-				return nil
-			} // if
-
-			if entry.IsDir() == false && excel(path) && skip(entry.Name()) == false {
-				file = append(file, target)
-			} // if
-
-			return nil
-		})
+		this.walk(itor, nil, func(path string) { file = append(file, path) }, add)
 	} // for
 
 	slices.SortFunc(file, func(l, r string) int { return strings.Compare(this.Relative(l), this.Relative(r)) })
@@ -60,6 +47,49 @@ func (this *Config) Find() (file []string, issue []report.Issue) {
 	} // if
 
 	return file, issue
+}
+
+// walk 找出目錄與所有子目錄的 Excel 檔案, 包含目錄的連結; parent 是上層的目錄, 用來避免連結造成無限循環
+func (this *Config) walk(directory string, parent []fs.FileInfo, find func(path string), add func(path, message string)) {
+	info, err := os.Stat(directory)
+
+	if err == nil && slices.ContainsFunc(parent, func(itor fs.FileInfo) bool { return os.SameFile(itor, info) }) {
+		return
+	} // if
+
+	entry, failed := os.ReadDir(directory)
+
+	if err = cmp.Or(err, failed); err != nil {
+		add(directory, fmt.Sprintf("無法讀取目錄（%v）", err))
+		return
+	} // if
+
+	parent = append(slices.Clip(parent), info)
+
+	for _, itor := range entry {
+		path := filepath.Join(directory, itor.Name())
+		child := itor.IsDir()
+
+		if child == false && itor.Type().IsRegular() == false { // 可能是連結
+			target, err := os.Stat(path)
+
+			if err != nil {
+				if skip(itor.Name()) == false {
+					add(path, "連結指向的位置不存在")
+				} // if
+
+				continue
+			} // if
+
+			child = target.IsDir()
+		} // if
+
+		if child {
+			this.walk(path, parent, find, add)
+		} else if excel(path) && skip(itor.Name()) == false {
+			find(path)
+		} // if
+	} // for
 }
 
 // excel 是否為 Excel 檔案

@@ -3,6 +3,7 @@ package build
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -110,4 +111,35 @@ func card(name string, skill ...any) workbook.Sheet {
 
 func skill(name string, id int) workbook.Sheet {
 	return workbook.Sheet{Name: name, Row: [][]any{{nil, nil, "B"}, {nil, "int", "string"}, {nil, "ID", "Name"}, {nil, "編號", "名稱"}, {nil, id, "重擊"}}}
+}
+
+// TestRunShared 測試輸出目錄建立後才發現是同一個目錄; Windows 會忽略檔名結尾的點
+func TestRunShared(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("只有 Windows 會忽略檔名結尾的點")
+	} // if
+
+	root := project(t, "source: [gamedata]\ntag: B\ncode: out.\ndata: out\n", map[string][]workbook.Sheet{"Skill": {skill("Skill", 311)}})
+
+	for range 2 {
+		result := Run(Option{Config: filepath.Join(root, "sheeter.yaml")}, true)
+		require.Equal(t, []report.Issue{{File: "sheeter.yaml", Message: "「code」與「data」不可是同一個目錄"}}, result.Issue)
+		require.NoFileExists(t, filepath.Join(root, "out", "skill.json"))
+	} // for
+}
+
+func TestRunForeign(t *testing.T) {
+	root := project(t, setting, map[string][]workbook.Sheet{"Skill": {skill("Skill", 311)}})
+
+	for _, itor := range []string{"sheetdata/skill.json", "sheet/skill.go", "sheet/sheeter.go"} {
+		require.NoError(t, os.MkdirAll(filepath.Join(root, filepath.Dir(itor)), 0o750))
+		require.NoError(t, os.WriteFile(filepath.Join(root, itor), []byte("別人的檔案"), 0o600))
+	} // for
+
+	result := Run(Option{Config: filepath.Join(root, "sheeter.yaml")}, true)
+	require.Equal(t, []report.Issue{
+		{File: "sheet", Message: "sheeter.go 已經存在，而且不是 Sheeter 產生的，請先移走"},
+		{File: "sheet", Message: "skill.go 已經存在，而且不是 Sheeter 產生的，請先移走"},
+		{File: "sheetdata", Message: "skill.json 已經存在，而且不是 Sheeter 產生的，請先移走"},
+	}, result.Issue)
 }
