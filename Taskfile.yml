@@ -15,10 +15,23 @@ tasks:
 
   test:
     desc: 執行所有測試
+    deps: [test-go, test-tool]
+
+  test-go:
     cmds:
       - go test ./...
+
+  test-tool:
+    cmds:
+      - python Tool/test_release.py
 
   build:
     desc: 編譯到 Output/
     cmds:
       - go build -o Output/ ./Source/cmd/sheeter
+
+  release:
+    desc: 發布版本，例如 task release -- v4.0.0，只由使用者執行
+    interactive: true
+    cmds:
+      - python Tool/release.py publish {{.CLI_ARGS}}

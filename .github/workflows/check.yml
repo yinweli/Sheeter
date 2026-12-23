@@ -22,6 +22,7 @@ jobs:
         with:
           version: v2.15
       - run: npx --yes markdownlint-cli@0.50.1 "*.md" "Design/*.md"
+      - run: python3 Tool/test_release.py
 
   test:
     strategy:
