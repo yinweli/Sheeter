@@ -178,11 +178,25 @@ func (this *Result) checkLanguage(group [][]*table.Table) []report.Issue {
 	var issue []report.Issue
 
 	for i, itor := range this.Config.Output {
+		short := []string{} // 不能正確表示所有長整數的語言
+
 		for _, code := range itor.Code {
+			language := render.Find(code.Language)
+
 			for _, target := range group[i] {
-				issue = append(issue, render.Find(code.Language).Check(target)...)
+				issue = append(issue, language.Check(target)...)
 			} // for
+
+			if language.Short != "" {
+				short = append(short, language.Short)
+			} // if
 		} // for
+
+		if len(short) > 0 {
+			for _, target := range group[i] {
+				issue = append(issue, render.CheckInteger(target, short)...)
+			} // for
+		} // if
 	} // for
 
 	return issue

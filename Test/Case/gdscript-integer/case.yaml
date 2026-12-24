@@ -1,0 +1,11 @@
+rule: 1.6.GDScript程式碼#數值的精確度
+exit: 1
+stdout: ""
+stderr: |
+  ✗ 2 個錯誤
+
+    gamedata/Skill.xlsx › Skill › C6   Seed
+      「9007199254740992」超出 GDScript 能正確表示的整數範圍（-9007199254740991 到 9007199254740991），請把型別改為 string，或不輸出到 GDScript
+
+    gamedata/Skill.xlsx › Skill › D6   Exp
+      「-9007199254740992」超出 TypeScript 與 GDScript 能正確表示的整數範圍（-9007199254740991 到 9007199254740991），請把型別改為 string，或不輸出到 TypeScript 與 GDScript

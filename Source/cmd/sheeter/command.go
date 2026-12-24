@@ -12,7 +12,7 @@ import (
 	"github.com/yinweli/Sheeter/v4/Source/internal/build"
 )
 
-const usage = `Sheeter 把 Excel 表格轉成 JSON 資料，並產生 Go、C#、TypeScript 與 Python 的讀取程式碼
+const usage = `Sheeter 把 Excel 表格轉成 JSON 資料，並產生 Go、C#、TypeScript、Python、GDScript 與 C++ 的讀取程式碼
 
 用法：
   sheeter <命令> [旗標]

@@ -1,6 +1,6 @@
 # Sheeter
 
-Sheeter 把 Excel 表格轉成 JSON 資料，並產生讀取這些資料的 Go、C#（Unity、.NET）、TypeScript 與 Python 程式碼。企劃用 Excel 改數值，填錯的內容在產生檔案時就會被找出來，不會等到遊戲執行時才發現。
+Sheeter 把 Excel 表格轉成 JSON 資料，並產生讀取這些資料的 Go、C#（Unity、.NET）、TypeScript、Python、GDScript（Godot）與 C++ 程式碼。企劃用 Excel 改數值，填錯的內容在產生檔案時就會被找出來，不會等到遊戲執行時才發現。
 
 例如 `Card.xlsx` 的內容是：
 
@@ -131,6 +131,8 @@ go: sheet         # Go 程式碼的輸出目錄，不需要時省略
 | `csharp` | C# | Unity 6、.NET，需要安裝 Newtonsoft.Json |
 | `typescript` | TypeScript | 4.9 以上，用在瀏覽器或 Node，不需要安裝套件 |
 | `python` | Python | 3.11 以上，只使用標準函式庫 |
+| `gdscript` | GDScript | Godot 4.4 以上，不需要外掛 |
+| `cpp` | C++ | C++17 以上，需要 nlohmann/json 3.10 以上 |
 
 - 路徑以設定檔所在的目錄為準，`/` 與 `\` 在各平台都能使用。
 - 每個輸出目錄都要不同，只有大小寫不同時視為相同。
@@ -300,7 +302,77 @@ for guest in data.Guest.data.values():  # 編號由小到大
 - 失敗時丟出 `ValueError`。
 - 表格與欄位不可命名為 `None`、`True` 或 `False`。
 
-產生的內容見[輸出](Design/1.2.輸出.md)、[C# 程式碼](Design/1.3.CSharp程式碼.md)、[TypeScript 程式碼](Design/1.4.TypeScript程式碼.md)與 [Python 程式碼](Design/1.5.Python程式碼.md)。
+#### GDScript
+
+JSON 放在 Godot 專案的 `sheetdata` 目錄時：
+
+```gdscript
+extends Node
+
+
+func _ready() -> void:
+    var data: Sheeter = Sheeter.load(func(file: String) -> String:
+        return FileAccess.get_file_as_string("res://sheetdata/" + file))
+
+    if data == null:
+        return # 失敗的原因在 Godot 的錯誤訊息中
+
+    var card: Sheeter.CardRow = data.card.fetch(101) # 沒有這個編號時是 null
+
+    if card != null:
+        var skill: Sheeter.SkillRow = data.skill.fetch(card.skill_id) # 取得引用的資料
+        print(card.name, " ", skill.name)
+
+    for guest: Sheeter.GuestRow in data.guest.data.values(): # 編號由小到大
+        print(guest.name)
+```
+
+- 表格與欄位的名稱改為小寫加底線，例如 `SkillID` 是 `skill_id`。Godot 不允許變數與內建類別同名，例如 `Image`。名稱是 GDScript 的保留字時，最後會加上底線，例如 `class_`。
+- 失敗時回傳 `null`，並顯示錯誤。
+- 只能正確表示 -9007199254740991 到 9007199254740991 之間的整數，規則與 TypeScript 相同。
+- `double` 大約只有前 11 位有效數字與表格相同，需要完整的內容時改用 `string`。
+- 一個 Godot 專案只能有一份 `sheeter.gd`。Godot 建立的 `sheeter.gd.uid` 要一起提交到 Git。
+- 遊戲的 `class_name` 不可與產生的類別同名，例如 `CardRow` 與 `CardReader`。
+
+#### C++
+
+安裝 [nlohmann/json](https://github.com/nlohmann/json)，並把 `sheeter.cpp` 加入專案一起編譯。輸出目錄是 `sheet` 時：
+
+```cpp
+#include <fstream>
+#include <iostream>
+#include <iterator>
+#include <string>
+
+#include "sheet/sheeter.h"
+
+int main() {
+    const auto data = sheeter::Sheeter::Load([](const std::string& name) {
+        std::ifstream file("sheetdata/" + name, std::ios::binary);
+        return std::string(std::istreambuf_iterator<char>(file), {});
+    });
+    const auto* card = data.Card.Get(101); // 沒有這個編號時是 nullptr
+
+    if (card != nullptr) {
+        const auto* skill = data.Skill.Get(card->SkillID); // 取得引用的資料
+        std::cout << card->Name << " " << (skill != nullptr ? skill->Name : "") << "\n";
+    }
+
+    for (const auto& guest : data.Guest.Data) { // 編號由小到大
+        std::cout << guest.second.Name << "\n";
+    }
+}
+```
+
+- 失敗時丟出 `std::runtime_error`。
+- 文字是 UTF-8。Windows 的終端機要先執行 `chcp 65001` 才能正確顯示中文。
+- 自己的程式有中文註解時，Visual Studio 專案要加上編譯選項 `/utf-8`，否則註解的下一行可能失去作用。Sheeter 產生的檔案不受影響。
+- Visual Studio 專案使用預先編譯標頭時，要對 `sheeter.cpp` 關閉這項設定。
+- 使用 Visual Studio 而且表格超過約 100 張時，要對 `sheeter.cpp` 加上編譯選項 `/bigobj`，否則會出現錯誤 C1128。
+- 欄位不可與所在的表格同名。`NULL`、`EOF`、`OVERFLOW` 等標準函式庫的巨集不能當成名稱，完整的清單見 [C++ 程式碼](Design/1.7.Cpp程式碼.md#名稱的限制)。
+- 不支援關閉例外的專案，例如 Unreal Engine 的預設設定。
+
+產生的內容見[輸出](Design/1.2.輸出.md)、[C# 程式碼](Design/1.3.CSharp程式碼.md)、[TypeScript 程式碼](Design/1.4.TypeScript程式碼.md)、[Python 程式碼](Design/1.5.Python程式碼.md)、[GDScript 程式碼](Design/1.6.GDScript程式碼.md)與 [C++ 程式碼](Design/1.7.Cpp程式碼.md)。
 
 ### GitHub Actions
 

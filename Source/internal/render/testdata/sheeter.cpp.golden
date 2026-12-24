@@ -1,0 +1,43 @@
+
+const ::sheeter::Card* CardReader::Get(::std::int32_t key) const {
+    const auto found = Data.find(key);
+    return found == Data.end() ? nullptr : &found->second;
+}
+
+::std::vector<::std::int32_t> CardReader::Keys() const {
+    return keys(Data);
+}
+
+const ::sheeter::GameSetting* GameSettingReader::Get(const ::std::string& key) const {
+    const auto found = Data.find(key);
+    return found == Data.end() ? nullptr : &found->second;
+}
+
+::std::vector<::std::string> GameSettingReader::Keys() const {
+    return keys(Data);
+}
+
+::sheeter::Sheeter Sheeter::Load(const ::std::function<::std::string(const ::std::string&)>& read) {
+    ::sheeter::Sheeter result;
+    load(read, "card.json", {"ID", "Name", "Effect", "Rate"}, [&result](const record& item) {
+        ::std::int32_t key{};
+        ::sheeter::Card row;
+        item.key(key);
+        item.read("ID", row.ID);
+        item.read("Name", row.Name);
+        item.read("Effect", row.Effect);
+        item.read("Rate", row.Rate);
+        result.Card.Data.insert_or_assign(key, ::std::move(row));
+    });
+    load(read, "gameSetting.json", {"ID", "Value"}, [&result](const record& item) {
+        ::std::string key{};
+        ::sheeter::GameSetting row;
+        item.key(key);
+        item.read("ID", row.ID);
+        item.read("Value", row.Value);
+        result.GameSetting.Data.insert_or_assign(key, ::std::move(row));
+    });
+    return result;
+}
+
+} // namespace sheeter

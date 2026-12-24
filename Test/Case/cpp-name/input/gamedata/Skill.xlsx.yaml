@@ -1,0 +1,7 @@
+# 區分大小寫, 所以 SKILL 與 Nan 可以使用
+- sheet: Skill
+  row:
+    - ["", "", B, B, B, B]
+    - ["", int, int, int, int, int]
+    - ["", ID, skill, NAN, SKILL, nan]
+    - ["", 編號, 技能, 無效, 全大寫, 小寫]

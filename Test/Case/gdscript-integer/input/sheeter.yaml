@@ -1,0 +1,4 @@
+source: [gamedata]
+output:
+  - {tag: G, data: godot/data, gdscript: godot/sheet}
+  - {tag: W, data: web/data, typescript: web/sheet, gdscript: web/godot}
