@@ -35,7 +35,7 @@ jobs:
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
-      - uses: actions/setup-dotnet@v6 # 各語言的測試只在 Linux 執行
+      - uses: actions/setup-dotnet@v6 # 各語言的測試在 Linux 執行，C++ 的 MSVC 在 Windows 執行
         if: runner.os == 'Linux'
         with:
           dotnet-version: 10.0.x
@@ -47,6 +47,15 @@ jobs:
         if: runner.os == 'Linux'
         with:
           python-version: "3.11"
+      - name: 下載 Godot # 支援的最舊版本與目前的版本
+        if: runner.os == 'Linux'
+        run: |
+          for version in 4.4.1 4.8; do
+            curl -fsSL --retry 3 -o godot.zip "https://github.com/godotengine/godot/releases/download/$version-stable/Godot_v$version-stable_linux.x86_64.zip"
+            unzip -q godot.zip -d "$RUNNER_TEMP/godot"
+            rm godot.zip
+          done
+          echo "GODOT=$RUNNER_TEMP/godot/Godot_v4.4.1-stable_linux.x86_64:$RUNNER_TEMP/godot/Godot_v4.8-stable_linux.x86_64" >> "$GITHUB_ENV"
       - run: go test ./...
 
   compile:

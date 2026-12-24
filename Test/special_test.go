@@ -79,7 +79,7 @@ func TestExample(t *testing.T) {
 	require.Equal(t, []int32{101, 102, 103}, data.Card.Keys())
 }
 
-// TestReadme 測試 README.md 的設定檔與 C# 範例可以直接使用
+// TestReadme 測試 README.md 的設定檔與各語言的範例可以直接使用
 func TestReadme(t *testing.T) {
 	path, err := program()
 	require.NoError(t, err)
@@ -143,6 +143,50 @@ func TestReadme(t *testing.T) {
 		root := prepare(t, "source: [gamedata]\ntag: B\ndata: sheetdata\npython: sheet\n")
 		require.NoError(t, os.WriteFile(filepath.Join(root, "main.py"), []byte(code[0]), 0o600))
 		execute(t, root, interpreter(), "-X", "utf8", "main.py")
+	})
+	t.Run("gdscript", func(t *testing.T) {
+		t.Parallel()
+		code := block("gdscript", "extends Node")
+		require.Len(t, code, 1)
+
+		for _, itor := range godotCase() {
+			require.NoError(t, ready(t, itor.tool...))
+			root := prepare(t, "source: [gamedata]\ntag: B\ndata: sheetdata\ngdscript: sheet\n")
+			project, err := os.ReadFile(filepath.Join("Language", "gdscript", "project.godot"))
+			require.NoError(t, err)
+
+			for k, v := range map[string]string{
+				"project.godot": string(project),
+				"use.gd":        code[0],
+				"main.gd":       "extends SceneTree\nfunc _init() -> void:\n\tvar node: Node = (load(\"res://use.gd\") as GDScript).new()\n\troot.add_child(node)\n",
+			} {
+				require.NoError(t, os.WriteFile(filepath.Join(root, k), []byte(v), 0o600))
+			} // for
+
+			launch(t, root, itor.tool[0], "--headless", "--path", ".", "--import")
+			stdout, stderr := launch(t, root, itor.tool[0], "--headless", "--quit-after", "2", "--path", ".", "--script", "main.gd")
+			require.NotContains(t, stderr, "ERROR")
+			require.Contains(t, stdout, "招牌定食 上菜")
+		} // for
+	})
+	t.Run("cpp", func(t *testing.T) {
+		t.Parallel()
+		code := block("cpp", "#include <fstream>")
+		require.Len(t, code, 1)
+		itor := cppCase()[0]
+		require.NoError(t, ready(t, itor.tool...))
+		root := prepare(t, "source: [gamedata]\ntag: B\ndata: sheetdata\ncpp: sheet\n")
+		install(t, filepath.Join("Language", "cpp"), root)
+		require.NoError(t, os.MkdirAll(filepath.Join(root, "single"), 0o750))
+		require.NoError(t, os.WriteFile(filepath.Join(root, "single", "sheeter.cpp"), nil, 0o600)) // 只測試範例
+		require.NoError(t, os.WriteFile(filepath.Join(root, "main.cpp"), []byte("\uFEFF"+code[0]), 0o600))
+		stdout := ""
+
+		for _, command := range itor.command {
+			stdout, _ = launch(t, root, command...)
+		} // for
+
+		require.Contains(t, stdout, "招牌定食 上菜")
 	})
 	t.Run("csharp", func(t *testing.T) {
 		t.Parallel()
