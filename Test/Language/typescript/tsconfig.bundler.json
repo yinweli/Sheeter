@@ -1,0 +1,10 @@
+{
+    "compilerOptions": {
+        "strict": true, "noUnusedLocals": true, "noUnusedParameters": true, "noImplicitReturns": true, "noImplicitOverride": true,
+        "exactOptionalPropertyTypes": true, "noUncheckedIndexedAccess": true, "noPropertyAccessFromIndexSignature": true,
+        "isolatedModules": true, "declaration": true, "types": [], "rootDir": ".",
+        "target": "es2022", "lib": ["es2022"], "module": "esnext", "moduleResolution": "bundler", "verbatimModuleSyntax": true,
+        "outDir": "output/bundler"
+    },
+    "files": ["use.ts", "sheet/sheeter.ts", "single/sheeter.ts"]
+}

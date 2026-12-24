@@ -19,15 +19,17 @@ var source embed.FS
 
 // Language 一種語言的程式碼
 type Language struct {
-	Check  func(item *table.Table) []report.Issue             // 檢查名稱的限制
+	Check  func(item *table.Table) []report.Issue             // 檢查名稱與內容的限制
 	Render func(item []*table.Table) (file []File, err error) // 產生程式碼, 依檔名排序
 }
 
 // Find 取得語言; name 是設定檔中的名稱, 由 config 確認過
 func Find(name string) Language {
 	return map[string]Language{
-		"go":     {Check: checkGo, Render: renderGo},
-		"csharp": {Check: checkCSharp, Render: renderCSharp},
+		"go":         {Check: checkGo, Render: renderGo},
+		"csharp":     {Check: checkCSharp, Render: renderCSharp},
+		"typescript": {Check: checkTypeScript, Render: renderTypeScript},
+		"python":     {Check: checkPython, Render: renderPython},
 	}[name]
 }
 
@@ -35,12 +37,12 @@ func Find(name string) Language {
 type coder struct {
 	directory string                                       // 模板的目錄
 	function  template.FuncMap                             // 模板使用的函式
-	name      func(name string) string                     // 取得表格的檔名
+	name      func(name string) string                     // 取得表格的檔名, nil 表示所有內容放在同一個檔案
 	all       string                                       // 所有表格的集合的檔名
 	format    func(data []byte) (result []byte, err error) // 整理排版
 }
 
-// render 產生程式碼; 每張表格使用 table.tmpl, 所有表格的集合使用 sheeter.tmpl
+// render 產生程式碼; 每張表格使用 table.tmpl, 所有表格的集合使用 sheeter.tmpl. 放在同一個檔案時只使用 sheeter.tmpl
 func (this coder) render(item []*table.Table) (file []File, err error) {
 	code, err := template.New("").Funcs(template.FuncMap{
 		"file":   table.FileName,
@@ -70,11 +72,13 @@ func (this coder) render(item []*table.Table) (file []File, err error) {
 		return nil
 	}
 
-	for _, itor := range item {
-		if err = render(this.name(itor.Name), "table.tmpl", itor); err != nil {
-			return nil, err
-		} // if
-	} // for
+	if this.name != nil {
+		for _, itor := range item {
+			if err = render(this.name(itor.Name), "table.tmpl", itor); err != nil {
+				return nil, err
+			} // if
+		} // for
+	} // if
 
 	if err = render(this.all, "sheeter.tmpl", item); err != nil {
 		return nil, err
@@ -82,6 +86,11 @@ func (this coder) render(item []*table.Table) (file []File, err error) {
 
 	slices.SortFunc(file, func(l, r File) int { return strings.Compare(l.Name, r.Name) })
 	return file, nil
+}
+
+// keep 模板的內容已經排版, 不需要整理
+func keep(data []byte) (result []byte, err error) {
+	return data, nil
 }
 
 // oneLine 把註解整理成一行; 連續的空白字元改為一個空格, 並移除控制字元

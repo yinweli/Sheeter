@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -108,6 +109,8 @@ func TestRender(t *testing.T) {
 	}{
 		{"go", []string{"card.go", "gameSetting.go", "sheeter.go"}},
 		{"csharp", []string{"Card.cs", "GameSetting.cs", "Sheeter.cs"}},
+		{"typescript", []string{"sheeter.ts"}},
+		{"python", []string{"sheeter.py"}},
 	}
 
 	for _, itor := range testcase {
@@ -121,7 +124,7 @@ func TestRender(t *testing.T) {
 				expected, err := os.ReadFile(filepath.Join("testdata", itor.Name+".golden"))
 				require.NoError(t, err)
 
-				if itor.Name == "Sheeter.cs" { // 後半是固定的內容, 由 Test/Language 執行
+				if slices.Contains([]string{"Sheeter.cs", "sheeter.ts", "sheeter.py"}, itor.Name) { // 後半是固定的內容, 由 Test/Language 執行
 					require.True(t, strings.HasPrefix(string(itor.Content), string(expected)), string(itor.Content))
 					continue
 				} // if
@@ -136,19 +139,21 @@ func TestRender(t *testing.T) {
 
 // TestKind 確認每種語言都能對應所有的型別
 func TestKind(t *testing.T) {
-	expected := map[string][]string{ // 依序是 Go 與 C#
-		"bool":   {"bool", "bool"},
-		"int":    {"int32", "int"},
-		"long":   {"int64", "long"},
-		"float":  {"float32", "float"},
-		"double": {"float64", "double"},
-		"string": {"string", "string"},
+	expected := map[string][]string{ // 依序是 Go, C#, TypeScript 與 Python
+		"bool":   {"bool", "bool", "boolean", "bool"},
+		"int":    {"int32", "int", "number", "int"},
+		"long":   {"int64", "long", "number", "int"},
+		"float":  {"float32", "float", "number", "float"},
+		"double": {"float64", "double", "number", "float"},
+		"string": {"string", "string", "string", "str"},
 	}
 
 	for _, itor := range table.TypeName() {
 		require.Contains(t, expected, itor)
-		require.Equal(t, expected[itor], []string{kindGo(table.Type{Name: itor}), kindCSharp(table.Type{Name: itor})})
-		require.Equal(t, []string{"[]" + expected[itor][0], expected[itor][1] + "[]"}, []string{kindGo(table.Type{Name: itor, Array: true}), kindCSharp(table.Type{Name: itor, Array: true})})
+		one, array := table.Type{Name: itor}, table.Type{Name: itor, Array: true}
+		name := expected[itor]
+		require.Equal(t, name, []string{kindGo(one), kindCSharp(one), kindTypeScript(one), kindPython(one)})
+		require.Equal(t, []string{"[]" + name[0], name[1] + "[]", name[2] + "[]", "list[" + name[3] + "]"}, []string{kindGo(array), kindCSharp(array), kindTypeScript(array), kindPython(array)})
 	} // for
 }
 
@@ -156,6 +161,9 @@ func TestComment(t *testing.T) {
 	require.Equal(t, "生命 上限", oneLine(" 生命\n上限\uFEFF "))
 	require.Equal(t, "一 二 三 四", oneLine("一\u0085二\u2028三\u2029\t 四\x01"))
 	require.Equal(t, "a&lt;b&gt; &amp;amp;", commentCSharp("a<b>\n&amp;\uFFFE"))
+	require.Equal(t, "註解：@ts-ignore * / a", commentTypeScript("@ts-ignore */\na"))
+	require.Equal(t, "a@b", commentTypeScript("a@b"))
+	require.Equal(t, `\\d \"引號\"`, commentPython("\\d \"引號\""))
 	item := card(t)
 	item.Column[1].Note = "+build 建造花費"
 	file, err := renderGo([]*table.Table{item})
@@ -164,24 +172,60 @@ func TestComment(t *testing.T) {
 	require.NotContains(t, string(file[0].Content), "//go:build")
 }
 
+// blank 產生沒有資料的表格
+func blank(t *testing.T, name string, field ...string) *table.Table {
+	t.Helper()
+	result := &table.Table{Name: name, File: "Skill.xlsx", Sheet: "Data"}
+
+	for i, itor := range field {
+		value := column(t, itor, "int")
+		value.Index = i + 2
+		result.Column = append(result.Column, value)
+	} // for
+
+	return result
+}
+
 func TestCheckCSharp(t *testing.T) {
-	item := func(name string, field ...string) *table.Table {
-		result := &table.Table{Name: name, File: "Skill.xlsx", Sheet: "Data"}
-
-		for i, itor := range field {
-			value := column(t, itor, "int")
-			value.Index = i + 2
-			result.Column = append(result.Column, value)
-		} // for
-
-		return result
-	}
+	item := func(name string, field ...string) *table.Table { return blank(t, name, field...) }
 	require.Empty(t, checkCSharp(item("Skill", "ID", "SKILL", "FileName")))
+	require.Empty(t, checkCSharp(item("", ""))) // 名稱有錯時已經回報過
 	require.Equal(t, []report.Issue{
 		{File: "Skill.xlsx", Sheet: "Data", Row: 3, Column: 2, Field: "Skill", Message: "輸出 C# 時，欄位不可與表格同名「Skill」"},
 	}, checkCSharp(item("Skill", "Skill", "Name")))
 	require.Equal(t, []report.Issue{{File: "Skill.xlsx", Sheet: "Data", Message: "輸出 C# 時，表格不可命名為 Filename"}}, checkCSharp(item("Filename", "ID")))
 	require.Empty(t, checkGo(item("Filename", "Filename")))
+}
+
+// TestCheckTypeScript 測試 number 不能正確表示的整數
+func TestCheckTypeScript(t *testing.T) {
+	item := &table.Table{
+		Name:   "Skill",
+		File:   "Skill.xlsx",
+		Sheet:  "Data",
+		Column: []table.Column{column(t, "ID", "long"), column(t, "Exp", "long[]"), column(t, "Rate", "double"), column(t, "Note", "string")},
+		Record: []table.Record{
+			{Row: 5, Value: []any{int64(9007199254740991), []int64{-9007199254740991}, 1e20, "9007199254740992"}},
+			{Row: 6, Value: []any{int64(9007199254740992), []int64{1, -9007199254740992, math.MaxInt64}, 0.0, ""}},
+			{Row: 7, Value: []any{nil, nil, nil, nil}}, // 內容有錯時已經回報過
+		},
+	}
+	item.Column[0].Index, item.Column[1].Index = 2, 3
+	message := "超出 TypeScript 能正確表示的整數範圍（-9007199254740991 到 9007199254740991），請把型別改為 string，或不輸出到 TypeScript"
+	require.Equal(t, []report.Issue{
+		{File: "Skill.xlsx", Sheet: "Data", Row: 6, Column: 2, Field: "ID", Message: "「9007199254740992」" + message},
+		{File: "Skill.xlsx", Sheet: "Data", Row: 6, Column: 3, Field: "Exp", Message: "「-9007199254740992」" + message},
+		{File: "Skill.xlsx", Sheet: "Data", Row: 6, Column: 3, Field: "Exp", Message: "「9223372036854775807」" + message},
+	}, checkTypeScript(item))
+}
+
+func TestCheckPython(t *testing.T) {
+	require.Empty(t, checkPython(blank(t, "Skill", "ID", "NONE", "Class", "Nonexistent")))
+	require.Equal(t, []report.Issue{
+		{File: "Skill.xlsx", Sheet: "Data", Message: "輸出 Python 時，表格不可命名為 None"},
+		{File: "Skill.xlsx", Sheet: "Data", Row: 3, Column: 3, Field: "True", Message: "輸出 Python 時，欄位不可命名為 True"},
+		{File: "Skill.xlsx", Sheet: "Data", Row: 3, Column: 4, Field: "False", Message: "輸出 Python 時，欄位不可命名為 False"},
+	}, checkPython(blank(t, "None", "ID", "True", "False")))
 }
 
 // TestGoLoad 編譯產生的程式碼, 並載入產生的 JSON

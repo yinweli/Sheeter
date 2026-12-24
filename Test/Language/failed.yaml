@@ -1,6 +1,7 @@
 # 載入失敗的情況, 見 Design/1.2.輸出「載入失敗的情況」
 #
-# 每個案例把 base 的 old 換成 new, 或以 content 取代整個檔案, 都要載入失敗, 而且錯誤包含檔名與 expected
+# 每個案例把 base 的 old 換成 new, 或以 content 取代整個檔案, 都要載入失敗, 而且錯誤包含檔名與 expected.
+# 有 language 的案例只用在那一種語言
 base: '{"1": {"ID": 1, "Count": 2, "Big": 3, "Rate": 0.5, "Far": 0.25, "Flag": true, "Text": "a", "List": [1]}}'
 case:
   - {name: 缺少檔案, missing: true}
@@ -18,6 +19,10 @@ case:
   - {name: 一筆資料是陣列, content: '{"1": []}'}
   - {name: 一筆資料是數值, content: '{"1": 5}'}
   - {name: 索引不是整數, old: '{"1"', new: '{"a"'}
+  - {name: 索引是空字串, old: '{"1"', new: '{""'}
+  - {name: 索引有空白, old: '{"1"', new: '{" 1"'}
+  - {name: 索引是十六進位, old: '{"1"', new: '{"0x10"'}
+  - {name: 索引有小數, old: '{"1"', new: '{"1.5"'}
   - {name: 索引超出範圍, old: '{"1"', new: '{"2147483648"'}
   - {name: 整數是文字, old: '"Count": 2', new: '"Count": "2"'}
   - {name: 整數有小數, old: '"Count": 2', new: '"Count": 2.5'}
@@ -27,6 +32,7 @@ case:
   - {name: 長整數是文字, old: '"Big": 3', new: '"Big": "3"'}
   - {name: 長整數是 null, old: '"Big": 3', new: '"Big": null'}
   - {name: 長整數超出範圍, old: '"Big": 3', new: '"Big": 9223372036854775808'}
+  - {name: 長整數不能正確表示, old: '"Big": 3', new: '"Big": 9007199254740992', language: typescript}
   - {name: 單精度是文字, old: '"Rate": 0.5', new: '"Rate": "0.5"'}
   - {name: 單精度是 null, old: '"Rate": 0.5', new: '"Rate": null'}
   - {name: 單精度超出範圍, old: '"Rate": 0.5', new: '"Rate": 1e39'}

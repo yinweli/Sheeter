@@ -27,33 +27,33 @@ Value 1
 Value 2
   Flag=true
   Count=2147483647
-  Big=9223372036854775807
+  Big=9007199254740991
   Rate=float(3.4028235E+38)
   Far=double(1.7976931348623157E+308)
   Text="招牌定食"
   FlagList=[true, false]
   CountList=[2147483647, -2147483648]
-  BigList=[9223372036854775807, -9223372036854775808]
+  BigList=[9007199254740991, -9007199254740991]
   RateList=[float(1E+15), float(1E+16), float(1E+18), float(1E+20), float(1E+21)]
   FarList=[double(1E+15), double(1E+16), double(1E+18), double(1E+20), double(1E+21)]
   TextList=["主食", "熱食"]
 Value 3
   Flag=false
   Count=-2147483648
-  Big=-9223372036854775808
+  Big=-9007199254740991
   Rate=float(1E-45)
   Far=double(5E-324)
   Text="\"引號\" \\反斜線\\ /斜線/\n第二行\t定位"
   FlagList=[false]
   CountList=[7]
-  BigList=[9007199254740993]
+  BigList=[4294967296]
   RateList=[float(-0.1), float(16777216)]
   FarList=[double(0.1), double(9007199254740992)]
   TextList=["2026-12-23T00:00:00", "/Date(0)/"]
 Value 10
   Flag=true
   Count=-1
-  Big=9007199254740993
+  Big=2147483648
   Rate=float(0.1)
   Far=double(0.1)
   Text="2026-12-23T00:00:00"
@@ -85,7 +85,13 @@ Word "b" "小寫"
 Word "中文" "中文"
 Word "！" "全形符號"
 Word "😀" "表情符號"
-Far -9223372036854775808
-Far 9
-Far 10
-Far 9007199254740993
+Near -9007199254740991
+Near 9
+Near 10
+Near 4294967296
+Near 9007199254740991
+Far -9223372036854775808 0 []
+Far 9 0 []
+Far 10 -9223372036854775808 []
+Far 9007199254740993 9007199254740993 [9007199254740993]
+Far 9223372036854775807 9223372036854775807 [9223372036854775807, -9223372036854775808]

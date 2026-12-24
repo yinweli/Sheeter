@@ -1,0 +1,10 @@
+{
+    "compilerOptions": {
+        "strict": true, "noUnusedLocals": true, "noUnusedParameters": true, "noImplicitReturns": true, "noImplicitOverride": true,
+        "exactOptionalPropertyTypes": true, "noUncheckedIndexedAccess": true, "noPropertyAccessFromIndexSignature": true,
+        "isolatedModules": true, "declaration": true, "types": [], "rootDir": ".",
+        "target": "es2022", "lib": ["es2022", "dom"], "module": "nodenext", "verbatimModuleSyntax": true,
+        "erasableSyntaxOnly": true, "isolatedDeclarations": true, "outDir": "output/node"
+    },
+    "files": ["use.ts", "sheet/sheeter.ts", "single/sheeter.ts"]
+}

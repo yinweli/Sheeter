@@ -1,0 +1,7 @@
+source: [gamedata]
+tag: B
+data: data
+go: ../go/single
+csharp: ../csharp/Single
+typescript: ../typescript/single
+python: ../python/single

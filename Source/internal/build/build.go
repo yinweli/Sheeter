@@ -122,7 +122,7 @@ func (this *Result) read() [][]*table.Table {
 	complete := len(issue) == 0 && this.Unreadable == false
 	this.Issue = append(this.Issue, table.Check(item, complete)...)
 	group := this.group(item)
-	this.Issue = append(this.Issue, this.checkName(group)...)
+	this.Issue = append(this.Issue, this.checkLanguage(group)...)
 
 	if len(this.Issue) > 0 {
 		return group
@@ -173,16 +173,14 @@ func (this *Result) group(item []*table.Table) [][]*table.Table {
 	return result
 }
 
-// checkName 檢查各語言對名稱的限制, 只檢查有輸出這種語言的組別
-func (this *Result) checkName(group [][]*table.Table) []report.Issue {
+// checkLanguage 檢查各語言對名稱與內容的限制, 只檢查有輸出這種語言的組別
+func (this *Result) checkLanguage(group [][]*table.Table) []report.Issue {
 	var issue []report.Issue
 
 	for i, itor := range this.Config.Output {
 		for _, code := range itor.Code {
 			for _, target := range group[i] {
-				if target.Name != "" { // 名稱有錯時已經回報過
-					issue = append(issue, render.Find(code.Language).Check(target)...)
-				} // if
+				issue = append(issue, render.Find(code.Language).Check(target)...)
 			} // for
 		} // for
 	} // for

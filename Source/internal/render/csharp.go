@@ -23,7 +23,7 @@ func renderCSharp(item []*table.Table) (file []File, err error) {
 		},
 		name:   func(name string) string { return name + ".cs" },
 		all:    "Sheeter.cs",
-		format: func(data []byte) (result []byte, err error) { return data, nil },
+		format: keep,
 	}.render(item)
 }
 
@@ -36,7 +36,7 @@ func checkCSharp(item *table.Table) []report.Issue {
 	} // if
 
 	for _, itor := range item.Column {
-		if itor.Name == item.Name {
+		if itor.Name != "" && itor.Name == item.Name { // 名稱都空白時已經回報過
 			position := itor.Position(item)
 			position.Message = fmt.Sprintf("輸出 C# 時，欄位不可與表格同名「%s」", itor.Name)
 			issue = append(issue, position)
