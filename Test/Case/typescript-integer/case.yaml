@@ -1,0 +1,17 @@
+rule: 1.4.TypeScript程式碼#整數的範圍
+exit: 1
+stdout: ""
+stderr: |
+  ✗ 4 個錯誤
+
+    gamedata/Skill.xlsx › Skill › D5   Damage
+      「三」不是整數
+
+    gamedata/Skill.xlsx › Skill › B6   ID
+      「9007199254740992」超出 TypeScript 能正確表示的整數範圍（-9007199254740991 到 9007199254740991），請把型別改為 string，或不輸出到 TypeScript
+
+    gamedata/Skill.xlsx › Skill › C6   Exp
+      「-9007199254740992」超出 TypeScript 能正確表示的整數範圍（-9007199254740991 到 9007199254740991），請把型別改為 string，或不輸出到 TypeScript
+
+    gamedata/Skill.xlsx › Skill › E6   Total
+      「9007199254740993」超出 TypeScript 能正確表示的整數範圍（-9007199254740991 到 9007199254740991），請把型別改為 string，或不輸出到 TypeScript

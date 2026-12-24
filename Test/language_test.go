@@ -63,10 +63,10 @@ type failureCase struct {
 // 新增語言時, 在 Test/Language/ 加入小程式, 並在這裡加入執行的命令
 func TestLanguage(t *testing.T) {
 	root := language(t)
-	python, script := "python3", filepath.Join(".venv", "bin", "python")
+	python, script := interpreter(), filepath.Join(".venv", "bin", "python")
 
 	if runtime.GOOS == "windows" {
-		python, script = "python", filepath.Join(".venv", "Scripts", "python.exe")
+		script = filepath.Join(".venv", "Scripts", "python.exe")
 	} // if
 
 	testcase := []struct {
@@ -224,11 +224,24 @@ func ready(t *testing.T, tool string) error {
 
 	_, err := exec.LookPath(tool)
 
+	if err == nil && tool == interpreter() {
+		err = exec.CommandContext(t.Context(), tool, "-c", "import sys; sys.exit(sys.version_info < (3, 11))").Run() // 版本太舊時不能使用
+	} // if
+
 	if err != nil && ci == false {
-		t.Skipf("沒有安裝 %s, 略過這個語言", tool)
+		t.Skipf("沒有安裝 %s, 或版本太舊, 略過這個語言", tool)
 	} // if
 
 	return err
+}
+
+// interpreter 取得 Python 的程式名稱
+func interpreter() string {
+	if runtime.GOOS == "windows" { // Windows 的 python3 可能是開啟商店的捷徑
+		return "python"
+	} // if
+
+	return "python3"
 }
 
 // conflictSheet 產生名稱容易衝突的表格; C# 的欄位不可與表格同名

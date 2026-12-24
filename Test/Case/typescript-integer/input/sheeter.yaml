@@ -1,0 +1,4 @@
+source: [gamedata]
+output:
+  - {tag: S, data: server/data, go: server/sheet}
+  - {tag: C, data: client/data, typescript: client/sheet}
