@@ -5,7 +5,8 @@
 base: '{"1": {"ID": 1, "Count": 2, "Big": 3, "Rate": 0.5, "Far": 0.25, "Flag": true, "Text": "a", "List": [1]}}'
 case:
   - {name: 缺少檔案, missing: true}
-  - {name: 空的檔案, content: ""}
+  - {name: 空的檔案, content: "", expected: 檔案是空的, language: [gdscript, cpp]} # 讀取檔案的函式找不到檔案時也回傳空字串
+  - {name: 空的檔案, content: "", language: [go, csharp, typescript, python]}
   - {name: 只有空白, content: "  \n"}
   - {name: 內容不完整, old: "]}}", new: "]}"}
   - {name: 內容在字串中間結束, old: '"a", "List": [1]}}', new: '"a'}

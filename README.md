@@ -368,6 +368,7 @@ int main() {
 - 文字是 UTF-8。Windows 的終端機要先執行 `chcp 65001` 才能正確顯示中文。
 - 自己的程式有中文註解時，Visual Studio 專案要加上編譯選項 `/utf-8`，否則註解的下一行可能失去作用。Sheeter 產生的檔案不受影響。
 - Visual Studio 專案使用預先編譯標頭時，要對 `sheeter.cpp` 關閉這項設定。
+- 使用 Visual Studio 而且表格超過約 100 張時，要對 `sheeter.cpp` 加上編譯選項 `/bigobj`，否則會出現錯誤 C1128。
 - 欄位不可與所在的表格同名。`NULL`、`EOF`、`OVERFLOW` 等標準函式庫的巨集不能當成名稱，完整的清單見 [C++ 程式碼](Design/1.7.Cpp程式碼.md#名稱的限制)。
 - 不支援關閉例外的專案，例如 Unreal Engine 的預設設定。
 

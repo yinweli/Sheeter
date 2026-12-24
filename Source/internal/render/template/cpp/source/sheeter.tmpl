@@ -176,6 +176,11 @@ void load(const ::std::function<::std::string(const ::std::string&)>& read, cons
         throw ::std::runtime_error(name + {{text "無法取得檔案的內容"}}); // 無法取得檔案的內容
     }
 
+    // 以 ifstream 讀取不存在的檔案時，內容是空字串
+    if (text.empty()) {
+        throw ::std::runtime_error(name + {{text "找不到檔案，或檔案是空的"}}); // 找不到檔案，或檔案是空的
+    }
+
     ::nlohmann::json content;
 
     try {

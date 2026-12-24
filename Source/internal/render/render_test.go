@@ -178,6 +178,7 @@ func TestComment(t *testing.T) {
 	require.Equal(t, `路徑 C:\a ??/ b`, commentCpp("路徑 C:\\a ??/ b\\ ??/ \\\x01"))
 	require.Equal(t, "名稱", commentCpp("\u202A名\u2069稱\\"))
 	require.Empty(t, commentCpp(`\\`))
+	require.Equal(t, `"\344\270\2551 \042\134"`, textCpp(`中1 "\`))
 	item := card(t)
 	item.Column[1].Note = "+build 建造花費"
 	file, err := renderGo([]*table.Table{item})

@@ -118,6 +118,9 @@ class _Source:
 		if typeof(text) != TYPE_STRING:
 			return _fail("找不到檔案")
 
+		if str(text) == "": # get_file_as_string 找不到檔案時回傳空字串
+			return _fail("找不到檔案，或檔案是空的")
+
 		var json: JSON = JSON.new()
 
 		if json.parse(str(text)) != OK:
