@@ -392,7 +392,7 @@ jobs:
       - uses: actions/setup-go@v6
         with:
           go-version: stable
-      - run: go install github.com/yinweli/Sheeter/v4/Source/cmd/sheeter@v4.2.0
+      - run: go install github.com/yinweli/Sheeter/v4/Source/cmd/sheeter@v4.3.0
       - run: sheeter check
 ```
 
