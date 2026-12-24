@@ -1,0 +1,7 @@
+# Class 與 Image 會轉換, 可以使用
+- sheet: Setting
+  row:
+    - ["", "", B, B, B, B]
+    - ["", int, int, int, string, string]
+    - ["", ID, SkillID, Skill_ID, class, Image]
+    - ["", 編號, 技能, 備用技能, 職業, 圖片]

@@ -5,6 +5,8 @@ output:
     go: go/sheeter
     csharp: csharp/Sheet
     python: python/sheet
-  - tag: B # 不包含 TypeScript 不能表示的長整數
+    cpp: cpp/sheet
+  - tag: B # 不包含 TypeScript 與 GDScript 不能表示的長整數
     data: typescript/data
     typescript: typescript/sheet
+    gdscript: gdscript/sheet

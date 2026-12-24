@@ -28,6 +28,7 @@ var conflict = []string{
 	"Newtonsoft", "Object", "ReferenceEquals", "Result", "SheeterData", "Slices", "String", "System", "T", "ToString", "Type",
 	"Callable", "Constructor", "Iterator", "K", "Map", "NPC", "Number", "OverflowError", "Partial", "Promise", "PromiseLike", "Readonly",
 	"Record", "RegExp", "Symbol", "V", "ValueError",
+	"Class", "Color", "Fetch", "If", "Image", "Node", "Nlohmann", "OS", "Range", "Resource", "Script", "Std", "Time", "Timer", "Vector", "Zip",
 }
 
 // dotnet 執行 dotnet 時的環境變數; 後兩項避免留下背景程式
@@ -38,7 +39,7 @@ var field = []string{
 	"Class", "Compare", "Data", "Equals", "Error", "Exist", "Field", "File", "FileName", "Finalize", "Get", "GetHashCode", "GetType", "Item", "Json",
 	"Key", "Keys", "Load", "MemberwiseClone", "Name", "New", "Next", "Object", "Read", "Reader", "ReferenceEquals", "Sheeter", "String", "System",
 	"T", "This", "ToString", "Type", "Value", "Get_Item", "Set_Item", "K", "Constructor", "HasOwnProperty", "Map", "MISSING", "NPC", "Prototype",
-	"ValueError",
+	"ValueError", "Call", "Color", "Free", "If", "Image", "Int", "Match", "Node", "Range", "Script", "Self", "Std", "Time",
 }
 
 // failure 載入失敗的案例, 說明見 Test/Language/failed.yaml
@@ -48,13 +49,13 @@ type failure struct {
 }
 
 type failureCase struct {
-	Name     string `yaml:"name"`
-	Missing  bool   `yaml:"missing"`
-	Content  string `yaml:"content"`
-	Old      string `yaml:"old"`
-	New      string `yaml:"new"`
-	Expected string `yaml:"expected"`
-	Language string `yaml:"language"`
+	Name     string   `yaml:"name"`
+	Missing  bool     `yaml:"missing"`
+	Content  string   `yaml:"content"`
+	Old      string   `yaml:"old"`
+	New      string   `yaml:"new"`
+	Expected string   `yaml:"expected"`
+	Language []string `yaml:"language"`
 }
 
 // TestLanguage 編譯各語言的程式碼, 並確認讀到相同的內容
@@ -69,13 +70,9 @@ func TestLanguage(t *testing.T) {
 		script = filepath.Join(".venv", "Scripts", "python.exe")
 	} // if
 
-	testcase := []struct {
-		name    string
-		tool    string     // 需要的開發工具
-		command [][]string // 依序執行, 最後一個是小程式
-	}{
-		{"go", "go", [][]string{{"go", "vet", "./..."}, {"go", "run", "."}}},
-		{"typescript", "npm", [][]string{
+	testcase := []languageCase{
+		{"go", "go", []string{"go"}, [][]string{{"go", "vet", "./..."}, {"go", "run", "."}}},
+		{"typescript", "typescript", []string{"npm"}, [][]string{
 			{"npm", "ci", "--no-audit", "--no-fund"},
 			{"node", "node_modules/old/bin/tsc", "-p", "tsconfig.old.json"},
 			{"node", "node_modules/old/bin/tsc", "-p", "tsconfig.commonjs.json"},
@@ -83,27 +80,34 @@ func TestLanguage(t *testing.T) {
 			{"node", "node_modules/new/bin/tsc", "-p", "tsconfig.bundler.json"},
 			{"node", "main.js"},
 		}},
-		{"python", python, [][]string{
+		{"python", "python", []string{python}, [][]string{
 			{python, "-m", "venv", ".venv"},
 			{script, "-m", "pip", "install", "-q", "--disable-pip-version-check", "-r", "requirements.txt"},
 			{script, "-m", "mypy", "--strict", "--python-version", "3.11", "main.py"},
 			{script, "-m", "pyright"},
 			{script, "-W", "error", "main.py"},
 		}},
-		{"csharp", "dotnet", [][]string{
+		{"csharp", "csharp", []string{"dotnet"}, [][]string{
 			{"dotnet", "build", "Library", "--nologo", "-v", "q", "-p:Sheet=Single"},
 			{"dotnet", "build", "Library", "--nologo", "-v", "q"},
 			{"dotnet", "build", "Program", "--nologo", "-v", "q", "-o", "Output"},
 			{"dotnet", filepath.Join("Output", "Program.dll")},
 		}},
 	}
+	testcase = append(append(testcase, cppCase()...), godotCase()...)
 
 	for _, itor := range testcase {
 		t.Run(itor.name, func(t *testing.T) {
 			t.Parallel()
-			require.NoError(t, ready(t, itor.tool))
-			failed := loadFailure(t, itor.name)
-			file := writeFailure(t, filepath.Join(root, itor.name), failed)
+			require.NoError(t, ready(t, itor.tool...))
+			directory := filepath.Join(root, itor.name)
+
+			if itor.name != itor.language { // 同一種語言以不同的環境同時測試時, 各自使用一份
+				require.NoError(t, os.CopyFS(directory, os.DirFS(filepath.Join(root, itor.language))))
+			} // if
+
+			failed := loadFailure(t, itor.language)
+			file := writeFailure(t, directory, failed)
 			output := ""
 
 			for i, command := range itor.command {
@@ -111,19 +115,112 @@ func TestLanguage(t *testing.T) {
 					command = append(command, filepath.Join(root, "data"), file)
 				} // if
 
-				execute := exec.CommandContext(t.Context(), command[0], command[1:]...)
-				execute.Dir = filepath.Join(root, itor.name)
-				execute.Env = append(append(os.Environ(), "GOFLAGS=", "GOWORK=off"), dotnet...)
-				stderr := &strings.Builder{}
-				execute.Stderr = stderr
-				result, err := execute.Output()
-				require.NoError(t, err, "%s\n%s%s", strings.Join(command, " "), result, stderr)
-				output = string(result)
+				stdout, stderr := launch(t, directory, command...)
+				output = stdout
+
+				if itor.language == "gdscript" {
+					require.NotContains(t, stderr, "SCRIPT ERROR") // 結束碼不一定會反映程式的錯誤
+					output = mergeGodot(stdout, stderr)
+				} // if
 			} // for
 
-			verify(t, output, failed, itor.name == "typescript")
+			verify(t, output, failed, itor.language)
 		})
 	} // for
+}
+
+// languageCase 一種語言在一種環境的測試
+type languageCase struct {
+	name     string
+	language string     // 語言, 也是 Test/Language/ 的目錄
+	tool     []string   // 需要的開發工具
+	command  [][]string // 依序執行, 最後一個是小程式
+}
+
+// cppCase C++ 的測試; 涵蓋支援的編譯器, C++ 的版本, 與支援的最舊和目前的 nlohmann/json
+func cppCase() []languageCase {
+	old := []string{"-DJSON=3.10.0", "-DHASH=230f3a03cefd586661ebab577a347c973d97a770afb89e22c52abc3c2a19d0a7"}
+	now := []string{"-DJSON=3.12.0", "-DHASH=aaf127c04cb31c406e5b04a63f1ae89369fccde6d8fa7cdda1ed4f32dfc5de63"}
+	create := func(name string, tool []string, setting ...string) languageCase {
+		return languageCase{name, "cpp", tool, [][]string{
+			append([]string{"cmake", "-S", ".", "-B", "build", "-DCMAKE_BUILD_TYPE=Release"}, setting...),
+			{"cmake", "--build", "build", "--config", "Release"},
+			{filepath.Join("build", "program")},
+		}}
+	}
+
+	if runtime.GOOS == "windows" {
+		return []languageCase{
+			create("cpp-msvc", []string{"cmake"}, append(old, "-DSTANDARD=17")...),
+			create("cpp-msvc-20", []string{"cmake"}, append(now, "-DSTANDARD=20")...),
+		}
+	} // if
+
+	return []languageCase{
+		create("cpp-gcc", []string{"cmake", "g++"}, append(old, "-DSTANDARD=17", "-DCMAKE_CXX_COMPILER=g++")...),
+		create("cpp-clang", []string{"cmake", "clang++"}, append(now, "-DSTANDARD=20", "-DCMAKE_CXX_COMPILER=clang++")...),
+	}
+}
+
+// godotCase GDScript 的測試; 環境變數 GODOT 列出各版本的執行檔, 沒有時使用 godot
+func godotCase() []languageCase {
+	tool := filepath.SplitList(os.Getenv("GODOT"))
+
+	if len(tool) == 0 {
+		tool = []string{"godot"}
+	} // if
+
+	result := []languageCase{}
+
+	for i, itor := range tool {
+		result = append(result, languageCase{fmt.Sprintf("gdscript-%d", i+1), "gdscript", []string{itor}, [][]string{
+			{itor, "--headless", "--path", "single", "--import"},                                 // 登記 class_name
+			{itor, "--headless", "--quit-after", "2", "--path", "single", "--script", "main.gd"}, // 程式有錯時不會自己結束
+			{itor, "--headless", "--path", ".", "--import"},
+			{itor, "--headless", "--quit-after", "2", "--no-header", "--path", ".", "--script", "main.gd", "--"},
+		}})
+	} // for
+
+	return result
+}
+
+// mergeGodot 把標準錯誤中載入失敗的原因放到各個案例後面; GDScript 不能取得自己顯示的錯誤
+func mergeGodot(stdout, stderr string) string {
+	reason := map[string]string{}
+	name := ""
+
+	for itor := range strings.Lines(strings.ReplaceAll(stderr, "\r\n", "\n")) {
+		if text, ok := strings.CutPrefix(itor, "案例 "); ok {
+			name = strings.TrimSpace(text)
+			continue
+		} // if
+
+		if text, ok := strings.CutPrefix(itor, "ERROR: Sheeter: "); ok {
+			reason[name] += strings.TrimSpace(text)
+		} // if
+	} // for
+
+	result := strings.Builder{}
+
+	for itor := range strings.Lines(strings.ReplaceAll(stdout, "\r\n", "\n")) {
+		name, _, _ = strings.Cut(itor, "\t")
+		result.WriteString(strings.TrimSuffix(itor, "\n") + reason[name] + "\n")
+	} // for
+
+	return result.String()
+}
+
+// launch 執行命令, 失敗時停止測試
+func launch(t *testing.T, directory string, command ...string) (stdout, stderr string) {
+	t.Helper()
+	execute := exec.CommandContext(t.Context(), command[0], command[1:]...)
+	execute.Dir = directory
+	execute.Env = append(append(os.Environ(), "GOFLAGS=", "GOWORK=off"), dotnet...)
+	problem := &strings.Builder{}
+	execute.Stderr = problem
+	result, err := execute.Output()
+	require.NoError(t, err, "%s\n%s%s", strings.Join(command, " "), result, problem)
+	return string(result), problem.String()
 }
 
 // TestUnity 在 Unity 以 IL2CPP 與最高的程式碼裁剪打包, 並確認讀到相同的內容
@@ -158,7 +255,7 @@ func TestUnity(t *testing.T) {
 	require.NoError(t, err, string(data))
 	output, ok := strings.CutSuffix(string(data), "完成\n")
 	require.True(t, ok, output)
-	verify(t, output, failed, false)
+	verify(t, output, failed, "csharp")
 }
 
 // language 產生測試的表格並輸出, 回傳所在的目錄
@@ -179,15 +276,20 @@ func language(t *testing.T) string {
 	code, stdout, stderr = run(t, path, filepath.Join(root, "single"), testcase{Command: []string{"build"}})
 	require.Equal(t, 0, code, stdout+stderr)
 
-	for _, itor := range []string{"go", "csharp", "typescript", "python"} {
+	for _, itor := range []string{"go", "csharp", "typescript", "python", "gdscript", "cpp"} {
 		install(t, filepath.Join("Language", itor), filepath.Join(root, itor))
 	} // for
+
+	// 一個 Godot 專案只能有一份 sheeter.gd, 所以只有一張表格的資料使用另一個專案
+	project, err := os.ReadFile(filepath.Join("Language", "gdscript", "project.godot"))
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(filepath.Join(root, "gdscript", "single", "project.godot"), project, 0o600))
 
 	return root
 }
 
-// verify 比對小程式的輸出; near 表示沒有輸出表格 Far, 因為這個語言不能表示其中的長整數
-func verify(t *testing.T, output string, failed failure, near bool) {
+// verify 比對小程式的輸出
+func verify(t *testing.T, output string, failed failure, language string) {
 	t.Helper()
 	data, err := os.ReadFile(filepath.Join("Language", "expect.txt"))
 	require.NoError(t, err)
@@ -195,8 +297,12 @@ func verify(t *testing.T, output string, failed failure, near bool) {
 	require.True(t, ok, output)
 	expected := bits(t, string(data))
 
-	if near {
+	if language == "typescript" || language == "gdscript" { // 沒有輸出表格 Far, 因為這些語言不能表示其中的長整數
 		expected = regexp.MustCompile(`(?m)^Far .*\n`).ReplaceAllString(expected, "")
+	} // if
+
+	if language == "gdscript" {
+		expected = near(t, expected, actual)
 	} // if
 
 	require.Equal(t, expected, actual)
@@ -213,26 +319,59 @@ func verify(t *testing.T, output string, failed failure, near bool) {
 	} // for
 }
 
-// ready 確認有開發工具; 自己的電腦沒有時略過, CI 只在 Linux 執行, 而且不可略過
-func ready(t *testing.T, tool string) error {
+// near 把預期結果的 double 換成足夠接近的實際內容, 見 Design/1.6.GDScript程式碼「數值的精確度」
+func near(t *testing.T, expected, actual string) string {
+	t.Helper()
+	rule := regexp.MustCompile(`\b[0-9A-F]{16}\b`)
+	list, i := rule.FindAllString(actual, -1), 0
+	parse := func(text string) float64 {
+		value, err := strconv.ParseUint(text, 16, 64)
+		require.NoError(t, err)
+		return math.Float64frombits(value)
+	}
+	return rule.ReplaceAllStringFunc(expected, func(itor string) string {
+		if i >= len(list) {
+			return itor
+		} // if
+
+		target := list[i]
+		i++
+		l, r := parse(itor), parse(target)
+
+		if math.Abs(l-r) < math.Abs(l)*1e-11 || math.Abs(l) < 1e-290 && r == 0 {
+			return target
+		} // if
+
+		return itor
+	})
+}
+
+// ready 確認有開發工具; 自己的電腦沒有時略過, CI 不可略過
+func ready(t *testing.T, tool ...string) error {
 	t.Helper()
 	ci := os.Getenv("CI") != ""
 
-	if ci && runtime.GOOS != "linux" {
-		t.Skip("產生的內容在各平台都相同, CI 只在 Linux 執行")
+	if ci && runtime.GOOS != "linux" && (runtime.GOOS != "windows" || tool[0] != "cmake") {
+		t.Skip("產生的內容在各平台都相同, CI 除了 C++ 的 MSVC 在 Windows 執行, 其他都只在 Linux 執行")
 	} // if
 
-	_, err := exec.LookPath(tool)
+	for _, itor := range tool {
+		_, err := exec.LookPath(itor)
 
-	if err == nil && tool == interpreter() {
-		err = exec.CommandContext(t.Context(), tool, "-c", "import sys; sys.exit(sys.version_info < (3, 11))").Run() // 版本太舊時不能使用
-	} // if
+		if err == nil && itor == interpreter() {
+			err = exec.CommandContext(t.Context(), itor, "-c", "import sys; sys.exit(sys.version_info < (3, 11))").Run() // 版本太舊時不能使用
+		} // if
 
-	if err != nil && ci == false {
-		t.Skipf("沒有安裝 %s, 或版本太舊, 略過這個語言", tool)
-	} // if
+		if err != nil && ci == false {
+			t.Skipf("沒有安裝 %s, 或版本太舊, 略過這個語言", itor)
+		} // if
 
-	return err
+		if err != nil {
+			return err
+		} // if
+	} // for
+
+	return nil
 }
 
 // interpreter 取得 Python 的程式名稱
@@ -291,7 +430,9 @@ func loadFailure(t *testing.T, language string) failure {
 	decoder := yaml.NewDecoder(strings.NewReader(string(data)))
 	decoder.KnownFields(true)
 	require.NoError(t, decoder.Decode(&result))
-	result.Case = slices.DeleteFunc(result.Case, func(itor failureCase) bool { return itor.Language != "" && itor.Language != language })
+	result.Case = slices.DeleteFunc(result.Case, func(itor failureCase) bool {
+		return len(itor.Language) > 0 && slices.Contains(itor.Language, language) == false
+	})
 	return result
 }
 

@@ -1,0 +1,11 @@
+rule: 1.6.GDScript程式碼#名稱的限制
+exit: 1
+stdout: ""
+stderr: |
+  ✗ 2 個錯誤
+
+    gamedata/Setting.xlsx › Setting › D3   Skill_ID
+      輸出 GDScript 時，欄位的名稱與「SkillID」相同，都是 skill_id
+
+    gamedata/ZIP.xlsx › ZIP
+      輸出 GDScript 時，表格不可命名為 ZIP

@@ -1,16 +1,12 @@
 package render
 
 import (
-	"fmt"
 	"strings"
 	"text/template"
 
 	"github.com/yinweli/Sheeter/v4/Source/internal/report"
 	"github.com/yinweli/Sheeter/v4/Source/internal/table"
 )
-
-// safeInteger number 能正確表示的最大整數
-const safeInteger = 1<<53 - 1
 
 // renderTypeScript 產生讀取資料的 TypeScript 程式碼
 func renderTypeScript(item []*table.Table) (file []File, err error) {
@@ -22,40 +18,9 @@ func renderTypeScript(item []*table.Table) (file []File, err error) {
 	}.render(item)
 }
 
-// checkTypeScript 檢查 number 能不能正確表示內容, 見 Design/1.4.TypeScript程式碼「整數的範圍」
-func checkTypeScript(item *table.Table) []report.Issue {
-	var issue []report.Issue
-
-	for i, column := range item.Column {
-		if column.Type.Name != "long" {
-			continue
-		} // if
-
-		for _, record := range item.Record {
-			value, ok := record.Value[i].([]int64)
-
-			if one, single := record.Value[i].(int64); single {
-				value, ok = []int64{one}, true
-			} // if
-
-			if ok == false { // 內容有錯, 已經回報過
-				continue
-			} // if
-
-			for _, itor := range value {
-				if itor >= -safeInteger && itor <= safeInteger {
-					continue
-				} // if
-
-				position := column.Position(item)
-				position.Row = record.Row
-				position.Message = fmt.Sprintf("「%d」超出 TypeScript 能正確表示的整數範圍（%d 到 %d），請把型別改為 string，或不輸出到 TypeScript", itor, -safeInteger, safeInteger)
-				issue = append(issue, position)
-			} // for
-		} // for
-	} // for
-
-	return issue
+// checkTypeScript 檢查名稱的限制; TypeScript 只有整數的範圍有限制, 見 CheckInteger
+func checkTypeScript(*table.Table) []report.Issue {
+	return nil
 }
 
 // kindTypeScript 取得對應的型別

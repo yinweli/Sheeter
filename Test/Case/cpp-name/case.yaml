@@ -1,0 +1,14 @@
+rule: 1.7.Cpp程式碼#名稱的限制
+exit: 1
+stdout: ""
+stderr: |
+  ✗ 3 個錯誤
+
+    gamedata/EOF.xlsx › EOF
+      輸出 C++ 時，表格不可命名為 EOF
+
+    gamedata/Skill.xlsx › Skill › C3   Skill
+      輸出 C++ 時，欄位不可與表格同名「Skill」
+
+    gamedata/Skill.xlsx › Skill › D3   NAN
+      輸出 C++ 時，欄位不可命名為 NAN

@@ -19,6 +19,7 @@ var source embed.FS
 
 // Language 一種語言的程式碼
 type Language struct {
+	Short  string                                             // 語言的名稱, 只有不能正確表示所有長整數的語言才有, 見 CheckInteger
 	Check  func(item *table.Table) []report.Issue             // 檢查名稱與內容的限制
 	Render func(item []*table.Table) (file []File, err error) // 產生程式碼, 依檔名排序
 }
@@ -28,8 +29,10 @@ func Find(name string) Language {
 	return map[string]Language{
 		"go":         {Check: checkGo, Render: renderGo},
 		"csharp":     {Check: checkCSharp, Render: renderCSharp},
-		"typescript": {Check: checkTypeScript, Render: renderTypeScript},
+		"typescript": {Short: "TypeScript", Check: checkTypeScript, Render: renderTypeScript},
 		"python":     {Check: checkPython, Render: renderPython},
+		"gdscript":   {Short: "GDScript", Check: checkGDScript, Render: renderGDScript},
+		"cpp":        {Check: checkCpp, Render: renderCpp},
 	}[name]
 }
 
