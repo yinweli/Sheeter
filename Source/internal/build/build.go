@@ -124,8 +124,8 @@ func (this *Result) read() [][]*table.Table {
 	group := this.group(item)
 	this.Issue = append(this.Issue, this.checkLanguage(group)...)
 
-	if len(this.Issue) > 0 {
-		return group
+	if complete == false || slices.ContainsFunc(item, func(itor *table.Table) bool { return itor.Vague }) {
+		return group // 不能確定各組有哪些表格
 	} // if
 
 	if len(item) == 0 {

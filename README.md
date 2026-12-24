@@ -290,8 +290,8 @@ data = Sheeter.load(lambda name: Path("sheetdata", name).read_bytes())
 card = data.Card.get(101)  # 沒有這個編號時是 None
 
 if card is not None:
-    skill = data.Skill.data[card.SkillID]  # 取得引用的資料
-    print(card.Name, skill.Name)
+    skill = data.Skill.get(card.SkillID)  # 取得引用的資料
+    print(card.Name, skill.Name if skill else "")
 
 for guest in data.Guest.data.values():  # 編號由小到大
     print(guest.Name)

@@ -24,6 +24,7 @@ const (
 // Table 表格
 type Table struct {
 	Name   string      // 表格名稱, 空字串表示檔名或工作表名稱不正確
+	Vague  bool        // 有標籤不正確, 不能確定輸出到哪些組
 	File   string      // 檔案路徑
 	Sheet  string      // 工作表名稱
 	Unsure bool        // 有索引無法解析, 不能確定缺少哪些索引
@@ -190,6 +191,7 @@ func (this *parser) header() {
 	} // for
 
 	if this.many && len(this.field) == 1 && blank(head[rowTag][columnKey]) && this.covered(rowTag, columnKey) == false {
+		this.table.Vague = true
 		this.add(rowTag, columnKey, "所有欄位都沒有標籤，無法決定輸出到哪一組")
 	} // if
 
@@ -199,6 +201,7 @@ func (this *parser) header() {
 		} // if
 
 		if itor.Top < rowData && this.touch(itor, func(column int) bool { _, ok := this.field[column]; return ok }) {
+			this.table.Vague = this.table.Vague || itor.Top == rowTag
 			this.add(itor.Top, itor.Left, "不可使用合併儲存格")
 		} // if
 	} // for
@@ -234,8 +237,6 @@ func (this *parser) column(column int, head [rowData]map[int]excel.Cell, exist m
 	} // if
 
 	tag := ""
-	output := column == columnKey
-
 	if column != columnKey || this.many { // 只有一組輸出時, 不檢查索引欄的標籤
 		var err error
 		tag, err = text(head[rowTag][column])
@@ -245,10 +246,9 @@ func (this *parser) column(column int, head [rowData]map[int]excel.Cell, exist m
 		} // if
 
 		if err != nil {
+			this.table.Vague = true
 			this.add(rowTag, column, err.Error())
 		} // if
-
-		output = output || err != nil || strings.ContainsAny(tag, this.tag) // 標籤有錯時不知道是否輸出, 仍然檢查資料
 	} // if
 
 	kind := Type{}
@@ -278,7 +278,7 @@ func (this *parser) column(column int, head [rowData]map[int]excel.Cell, exist m
 
 	result := Column{Index: column, Name: name, Note: note, Tag: tag, Type: kind}
 
-	if output {
+	if column == columnKey || strings.ContainsAny(tag, this.tag) {
 		this.table.Column = append(this.table.Column, result)
 	} else {
 		this.table.Hidden = append(this.table.Hidden, result)

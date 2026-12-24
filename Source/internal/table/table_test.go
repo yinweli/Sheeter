@@ -133,8 +133,11 @@ func TestParseHeader(t *testing.T) {
 			at("C5", "Cost", "「三」不是整數"),
 			at("C6", "Cost", "「四」不是整數"),
 		}},
-		{"名稱與標籤不正確的欄位仍檢查資料", sheet("Card", [][]any{{nil, nil, "B", "Ｂ"}, {nil, "int", "int", "int"}, {nil, "ID", "技能", "Gain"}, {nil}, {nil, 1, "三", "四"}}), []report.Issue{
-			at("D1", "Gain", "標籤「Ｂ」只能使用英文字母與數字"),
+		{"標籤不正確時不知道是否輸出", sheet("Card", [][]any{{nil, nil, "X,"}, {nil, "int", "int"}, {nil, "ID", "Cost"}, {nil}, {nil, 1, "待定"}}), []report.Issue{
+			at("C1", "Cost", "標籤「X,」只能使用英文字母與數字"),
+		}},
+		{"名稱與標籤不正確的欄位仍檢查資料", sheet("Card", [][]any{{nil, nil, "B", "B,C"}, {nil, "int", "int", "int"}, {nil, "ID", "技能", "Gain"}, {nil}, {nil, 1, "三", "四"}}), []report.Issue{
+			at("D1", "Gain", "標籤「B,C」只能使用英文字母與數字"),
 			at("C3", "", "名稱「技能」只能使用英文字母、數字與底線，並以英文字母開頭"),
 			at("C5", "", "「三」不是整數"),
 			at("D5", "Gain", "「四」不是整數"),

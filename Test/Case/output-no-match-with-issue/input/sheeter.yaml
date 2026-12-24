@@ -1,0 +1,4 @@
+source: [gamedata]
+output:
+  - {tag: S, data: server/data}
+  - {tag: C, data: client/data}
