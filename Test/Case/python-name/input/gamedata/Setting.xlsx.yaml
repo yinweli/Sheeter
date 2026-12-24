@@ -1,0 +1,7 @@
+# 區分大小寫, 所以 NONE 可以使用
+- sheet: Setting
+  row:
+    - ["", "", B, B, B]
+    - ["", string, string, string, string]
+    - ["", ID, "true", NONE, "False"]
+    - ["", 名稱, 開啟時, 沒有設定時, 關閉時]

@@ -1,0 +1,9 @@
+{
+    "compilerOptions": {
+        "strict": true, "noUnusedLocals": true, "noUnusedParameters": true, "noImplicitReturns": true, "noImplicitOverride": true,
+        "exactOptionalPropertyTypes": true, "noUncheckedIndexedAccess": true, "noPropertyAccessFromIndexSignature": true,
+        "isolatedModules": true, "declaration": true, "types": [], "rootDir": ".",
+        "target": "es2017", "lib": ["es2017"], "module": "es2020", "moduleResolution": "node", "outDir": "output/old"
+    },
+    "files": ["use.ts", "sheet/sheeter.ts", "single/sheeter.ts"]
+}

@@ -1,5 +1,10 @@
 source: [gamedata]
-tag: B
-data: data
-go: go/sheeter
-csharp: csharp/Sheet
+output:
+  - tag: BL
+    data: data
+    go: go/sheeter
+    csharp: csharp/Sheet
+    python: python/sheet
+  - tag: B # 不包含 TypeScript 不能表示的長整數
+    data: typescript/data
+    typescript: typescript/sheet

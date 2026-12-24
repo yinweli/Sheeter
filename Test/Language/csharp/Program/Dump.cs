@@ -39,9 +39,15 @@ public static class Dump
             result.Append("Word " + Text(data.Word.Get(k).ID) + " " + Text(data.Word.Get(k).Text) + "\n");
         } // foreach
 
+        foreach (var k in data.Near.Keys())
+        {
+            result.Append("Near " + Text(data.Near.Get(k).ID) + "\n");
+        } // foreach
+
         foreach (var k in data.Far.Keys())
         {
-            result.Append("Far " + Text(data.Far.Get(k).ID) + "\n");
+            var item = data.Far.Get(k);
+            result.Append("Far " + Text(item.ID) + " " + Text(item.Big) + " " + List(item.BigList, Text) + "\n");
         } // foreach
 
         return result.ToString();

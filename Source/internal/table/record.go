@@ -51,16 +51,6 @@ func (this *parser) record() {
 			continue
 		} // if
 
-		if ended { // 已經回報過, 只留下索引, 避免引用這些資料的表格也出現錯誤
-			if key, err := this.key(line); err == nil {
-				this.table.Key[key] = row.Index
-			} else {
-				this.table.Unsure = true
-			} // if
-
-			continue
-		} // if
-
 		if blank(line[columnOutput]) == false {
 			this.add(row.Index, columnOutput, "輸出欄只能空白或填 ignore")
 		} // if
@@ -88,9 +78,10 @@ func (this *parser) record() {
 // line 解析一筆資料
 func (this *parser) line(row int, line []excel.Cell) {
 	record := Record{Row: row, Value: make([]any, len(this.table.Column))}
-	key, err := this.key(line)
 
-	if err != nil {
+	if this.table.Column[0].Type == (Type{}) { // 不知道索引的型別, 無法檢查
+		this.table.Unsure = true
+	} else if key, err := this.key(line); err != nil {
 		this.table.Unsure = true
 
 		if blank(line[columnKey]) == false || this.covered(row, columnKey) == false {
@@ -103,15 +94,21 @@ func (this *parser) line(row int, line []excel.Cell) {
 		record.Value[0] = key
 	} // if
 
-	for i, itor := range this.table.Column[1:] {
-		value, err := itor.Type.Parse(line[itor.Index])
-
-		if err != nil {
-			this.add(row, itor.Index, err.Error())
+	for i, column := range this.table.Column[1:] {
+		if column.Type == (Type{}) {
 			continue
 		} // if
 
+		value, err := column.Type.Parse(line[column.Index])
 		record.Value[i+1] = value
+
+		if list, ok := err.(interface{ Unwrap() []error }); ok { // 陣列中有元素不正確
+			for _, itor := range list.Unwrap() {
+				this.add(row, column.Index, itor.Error())
+			} // for
+		} else if err != nil {
+			this.add(row, column.Index, err.Error())
+		} // if
 	} // for
 
 	this.table.Record = append(this.table.Record, record)

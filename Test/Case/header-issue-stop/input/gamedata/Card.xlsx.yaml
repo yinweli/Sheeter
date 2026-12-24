@@ -1,7 +1,0 @@
-- sheet: Card
-  row:
-    - ["", "", B]
-    - ["", int, "int>Skill"]
-    - ["", ID, SkillID]
-    - ["", 編號, 技能]
-    - ["", 1, 305]

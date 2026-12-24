@@ -2,7 +2,7 @@
 
 本文件供維護 Sheeter 的 AI 代理閱讀，適用於所有工作。
 
-Sheeter 是命令列工具，把 Excel 表格轉成 JSON 資料，並產生 Go 與 C# 程式碼。目標與使用者見 `Design/0.0.產品願景.md`。
+Sheeter 是命令列工具，把 Excel 表格轉成 JSON 資料，並產生 Go、C#、TypeScript 與 Python 程式碼。目標與使用者見 `Design/0.0.產品願景.md`。
 
 ## 一直生效的規則
 

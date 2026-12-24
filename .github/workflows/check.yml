@@ -39,6 +39,14 @@ jobs:
         if: runner.os == 'Linux'
         with:
           dotnet-version: 10.0.x
+      - uses: actions/setup-node@v6
+        if: runner.os == 'Linux'
+        with:
+          node-version: 24
+      - uses: actions/setup-python@v6 # 支援的最舊版本
+        if: runner.os == 'Linux'
+        with:
+          python-version: "3.11"
       - run: go test ./...
 
   compile:

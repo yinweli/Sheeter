@@ -1,0 +1,8 @@
+- sheet: Card
+  row:
+    - ["", "", B, B]
+    - ["", int, "int>Skill", "int>Guest"]
+    - ["", ID, SkillID, GuestID]
+    - ["", 編號, 技能, 客人]
+    - ["", 1, 305, 9]
+    - ["", 2, 311, 9]

@@ -1,6 +1,6 @@
 # Sheeter
 
-Sheeter 把 Excel 表格轉成 JSON 資料，並產生讀取這些資料的 Go 與 C#（Unity、.NET）程式碼。企劃用 Excel 改數值，填錯的內容在產生檔案時就會被找出來，不會等到遊戲執行時才發現。
+Sheeter 把 Excel 表格轉成 JSON 資料，並產生讀取這些資料的 Go、C#（Unity、.NET）、TypeScript 與 Python 程式碼。企劃用 Excel 改數值，填錯的內容在產生檔案時就會被找出來，不會等到遊戲執行時才發現。
 
 例如 `Card.xlsx` 的內容是：
 
@@ -86,7 +86,7 @@ Sheeter 會產生 `card.json`：
     「三」不是整數
 ```
 
-每個錯誤的第一行是位置，依序是檔案、工作表、儲存格與欄位名稱，第二行是原因。修正後存檔，Sheeter 會自動重新檢查。有錯誤時不會更新任何檔案，遊戲仍使用上一次成功的內容。
+每個錯誤的第一行是位置，依序是檔案、工作表、儲存格與欄位名稱，第二行是原因。Sheeter 會一次列出所有錯誤，可以全部改完再存檔。存檔後會自動重新檢查。有錯誤時不會更新任何檔案，遊戲仍使用上一次成功的內容。
 
 | 訊息 | 處理方式 |
 | --- | --- |
@@ -121,12 +121,21 @@ source:           # 要讀取的 Excel 檔案或目錄
 tag: B            # 要輸出的標籤
 data: sheetdata   # JSON 的輸出目錄
 go: sheet         # Go 程式碼的輸出目錄，不需要時省略
-csharp: csharp    # C# 程式碼的輸出目錄，不需要時省略
 ```
+
+程式碼可以產生多種語言，各自指定輸出目錄：
+
+| 項目 | 語言 | 環境 |
+| --- | --- | --- |
+| `go` | Go | 只使用標準函式庫 |
+| `csharp` | C# | Unity 6、.NET，需要安裝 Newtonsoft.Json |
+| `typescript` | TypeScript | 4.9 以上，用在瀏覽器或 Node，不需要安裝套件 |
+| `python` | Python | 3.11 以上，只使用標準函式庫 |
 
 - 路徑以設定檔所在的目錄為準，`/` 與 `\` 在各平台都能使用。
 - 每個輸出目錄都要不同，只有大小寫不同時視為相同。
 - 標籤的每個字母各自獨立，欄位有任一個相同的字母就會輸出。例如 `tag: BS` 會輸出標籤是 `B`、`S` 或 `BC` 的欄位。
+- 使用 Prettier、ESLint 或 Black 等工具時，要排除輸出目錄。排版改變內容後，`sheeter check` 會認為檔案不是最新的。
 - 輸出目錄由 Sheeter 管理。表格刪除後，它之前產生的檔案也會刪除。清單記錄在目錄中的 `.sheeter`，請一起提交到 Git。
 
 伺服器與客戶端需要不同的欄位時，以 `output` 輸出成多組。每一組有自己的標籤與目錄：
@@ -231,7 +240,67 @@ var data = Sheeter.Load(name =>
 - 表格與 Unity 的類別同名時，例如 `Random`，以 `var` 宣告變數，或以 `using RandomData = SheeterData.Random;` 指定別名。
 - 欄位不可與所在的表格同名，表格不可命名為 `FileName`。
 
-產生的內容見[輸出](Design/1.2.輸出.md)與 [C# 程式碼](Design/1.3.CSharp程式碼.md)。
+#### TypeScript
+
+Node 從目錄載入，輸出目錄是 `sheet` 時：
+
+```typescript
+import { readFile } from "node:fs/promises";
+import { Sheeter } from "./sheet/sheeter"; // 依專案的設定，可能要加上 .js 或 .ts
+
+const data = await Sheeter.load((name) => readFile(`sheetdata/${name}`, "utf8"));
+const card = data.Card.get(101); // 沒有這個編號時是 undefined
+
+if (card !== undefined) {
+    console.log(card.Name, data.Skill.get(card.SkillID)?.Name); // 取得引用的資料
+}
+
+for (const guest of data.Guest.data.values()) { // 編號由小到大
+    console.log(guest.Name);
+}
+```
+
+瀏覽器從網路載入：
+
+```typescript
+const data = await Sheeter.load(async (name) => {
+    const response = await fetch(`/sheetdata/${name}`);
+
+    if (response.ok === false) {
+        throw new Error(`HTTP ${response.status}`);
+    }
+
+    return response.text();
+});
+```
+
+- 失敗時以 `Error` 拒絕。
+- 只能正確表示 -9007199254740991 到 9007199254740991 之間的整數。`long` 欄位超出範圍時，`sheeter build` 會列為錯誤，請把型別改為 `string`，或不輸出到這一組。
+
+#### Python
+
+輸出目錄是 `sheet` 時：
+
+```python
+from pathlib import Path
+
+from sheet.sheeter import Sheeter
+
+data = Sheeter.load(lambda name: Path("sheetdata", name).read_bytes())
+card = data.Card.get(101)  # 沒有這個編號時是 None
+
+if card is not None:
+    skill = data.Skill.get(card.SkillID)  # 取得引用的資料
+    print(card.Name, skill.Name if skill else "")
+
+for guest in data.Guest.data.values():  # 編號由小到大
+    print(guest.Name)
+```
+
+- 失敗時丟出 `ValueError`。
+- 表格與欄位不可命名為 `None`、`True` 或 `False`。
+
+產生的內容見[輸出](Design/1.2.輸出.md)、[C# 程式碼](Design/1.3.CSharp程式碼.md)、[TypeScript 程式碼](Design/1.4.TypeScript程式碼.md)與 [Python 程式碼](Design/1.5.Python程式碼.md)。
 
 ### GitHub Actions
 

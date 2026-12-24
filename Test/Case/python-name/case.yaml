@@ -1,0 +1,14 @@
+rule: 1.5.Python程式碼#名稱的限制
+exit: 1
+stdout: ""
+stderr: |
+  ✗ 3 個錯誤
+
+    gamedata/None.xlsx › None
+      輸出 Python 時，表格不可命名為 None
+
+    gamedata/Setting.xlsx › Setting › C3   True
+      輸出 Python 時，欄位不可命名為 True
+
+    gamedata/Setting.xlsx › Setting › E3   False
+      輸出 Python 時，欄位不可命名為 False

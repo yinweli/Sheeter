@@ -1,0 +1,14 @@
+rule: 1.1.命令與設定#錯誤
+exit: 1
+stdout: ""
+stderr: |
+  ✗ 3 個錯誤
+
+    gamedata/Card.xlsx › Card › C5   SkillID
+      找不到「305」，表格 Skill 沒有這個索引
+
+    gamedata/Guest.xlsx › Guest › B2   ID
+      不認得型別「Int」
+
+    gamedata/Skill.xlsx › Skill › C2   Cost
+      不認得型別「Int」

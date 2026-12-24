@@ -1,0 +1,11 @@
+rule: 1.1.命令與設定#錯誤
+exit: 1
+stdout: ""
+stderr: |
+  ✗ 2 個錯誤
+
+    gamedata/Card.xlsx › Card › C5   Cost
+      「三」不是整數
+
+    sheeter.yaml › 第 4 行
+      第 2 組輸出（標籤「C」）：所有表格都沒有欄位符合標籤「C」

@@ -1,0 +1,9 @@
+{
+    "compilerOptions": {
+        "strict": true, "noUnusedLocals": true, "noUnusedParameters": true, "noImplicitReturns": true, "noImplicitOverride": true,
+        "exactOptionalPropertyTypes": true, "noUncheckedIndexedAccess": true, "noPropertyAccessFromIndexSignature": true,
+        "isolatedModules": true, "declaration": true, "types": [], "rootDir": ".",
+        "target": "es2017", "lib": ["es2017", "dom"], "module": "commonjs", "moduleResolution": "node", "outDir": "output/commonjs"
+    },
+    "files": ["use.ts", "sheet/sheeter.ts", "single/sheeter.ts"]
+}

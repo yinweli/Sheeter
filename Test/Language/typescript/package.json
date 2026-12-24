@@ -1,0 +1,8 @@
+{
+    "private": true,
+    "type": "module",
+    "devDependencies": {
+        "new": "npm:typescript@7.1.2",
+        "old": "npm:typescript@4.9.5"
+    }
+}

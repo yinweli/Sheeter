@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -25,6 +26,8 @@ var conflict = []string{
 	"Exception", "Finalize", "Fmt", "Fs", "Func", "Get", "GetHashCode", "GetType", "Global", "IDisposable", "IReadOnlyList", "Int", "Int32",
 	"InvalidDataException", "Json", "JsonText", "JsonToken", "Key", "Keys", "Linq", "List", "Maps", "MemberwiseClone", "Namespace",
 	"Newtonsoft", "Object", "ReferenceEquals", "Result", "SheeterData", "Slices", "String", "System", "T", "ToString", "Type",
+	"Callable", "Constructor", "Iterator", "K", "Map", "NPC", "Number", "OverflowError", "Partial", "Promise", "PromiseLike", "Readonly",
+	"Record", "RegExp", "Symbol", "V", "ValueError",
 }
 
 // dotnet 執行 dotnet 時的環境變數; 後兩項避免留下背景程式
@@ -34,20 +37,24 @@ var dotnet = []string{"DOTNET_CLI_TELEMETRY_OPTOUT=1", "DOTNET_NOLOGO=1", "MSBUI
 var field = []string{
 	"Class", "Compare", "Data", "Equals", "Error", "Exist", "Field", "File", "FileName", "Finalize", "Get", "GetHashCode", "GetType", "Item", "Json",
 	"Key", "Keys", "Load", "MemberwiseClone", "Name", "New", "Next", "Object", "Read", "Reader", "ReferenceEquals", "Sheeter", "String", "System",
-	"T", "This", "ToString", "Type", "Value", "Get_Item", "Set_Item", "K",
+	"T", "This", "ToString", "Type", "Value", "Get_Item", "Set_Item", "K", "Constructor", "HasOwnProperty", "Map", "MISSING", "NPC", "Prototype",
+	"ValueError",
 }
 
 // failure 載入失敗的案例, 說明見 Test/Language/failed.yaml
 type failure struct {
-	Base string `yaml:"base"`
-	Case []struct {
-		Name     string `yaml:"name"`
-		Missing  bool   `yaml:"missing"`
-		Content  string `yaml:"content"`
-		Old      string `yaml:"old"`
-		New      string `yaml:"new"`
-		Expected string `yaml:"expected"`
-	} `yaml:"case"`
+	Base string        `yaml:"base"`
+	Case []failureCase `yaml:"case"`
+}
+
+type failureCase struct {
+	Name     string `yaml:"name"`
+	Missing  bool   `yaml:"missing"`
+	Content  string `yaml:"content"`
+	Old      string `yaml:"old"`
+	New      string `yaml:"new"`
+	Expected string `yaml:"expected"`
+	Language string `yaml:"language"`
 }
 
 // TestLanguage 編譯各語言的程式碼, 並確認讀到相同的內容
@@ -56,8 +63,11 @@ type failure struct {
 // 新增語言時, 在 Test/Language/ 加入小程式, 並在這裡加入執行的命令
 func TestLanguage(t *testing.T) {
 	root := language(t)
-	failed := loadFailure(t)
-	file := writeFailure(t, root, failed)
+	python, script := interpreter(), filepath.Join(".venv", "bin", "python")
+
+	if runtime.GOOS == "windows" {
+		script = filepath.Join(".venv", "Scripts", "python.exe")
+	} // if
 
 	testcase := []struct {
 		name    string
@@ -65,7 +75,23 @@ func TestLanguage(t *testing.T) {
 		command [][]string // 依序執行, 最後一個是小程式
 	}{
 		{"go", "go", [][]string{{"go", "vet", "./..."}, {"go", "run", "."}}},
+		{"typescript", "npm", [][]string{
+			{"npm", "ci", "--no-audit", "--no-fund"},
+			{"node", "node_modules/old/bin/tsc", "-p", "tsconfig.old.json"},
+			{"node", "node_modules/old/bin/tsc", "-p", "tsconfig.commonjs.json"},
+			{"node", "node_modules/new/bin/tsc", "-p", "tsconfig.node.json"},
+			{"node", "node_modules/new/bin/tsc", "-p", "tsconfig.bundler.json"},
+			{"node", "main.js"},
+		}},
+		{"python", python, [][]string{
+			{python, "-m", "venv", ".venv"},
+			{script, "-m", "pip", "install", "-q", "--disable-pip-version-check", "-r", "requirements.txt"},
+			{script, "-m", "mypy", "--strict", "--python-version", "3.11", "main.py"},
+			{script, "-m", "pyright"},
+			{script, "-W", "error", "main.py"},
+		}},
 		{"csharp", "dotnet", [][]string{
+			{"dotnet", "build", "Library", "--nologo", "-v", "q", "-p:Sheet=Single"},
 			{"dotnet", "build", "Library", "--nologo", "-v", "q"},
 			{"dotnet", "build", "Program", "--nologo", "-v", "q", "-o", "Output"},
 			{"dotnet", filepath.Join("Output", "Program.dll")},
@@ -74,7 +100,10 @@ func TestLanguage(t *testing.T) {
 
 	for _, itor := range testcase {
 		t.Run(itor.name, func(t *testing.T) {
+			t.Parallel()
 			require.NoError(t, ready(t, itor.tool))
+			failed := loadFailure(t, itor.name)
+			file := writeFailure(t, filepath.Join(root, itor.name), failed)
 			output := ""
 
 			for i, command := range itor.command {
@@ -92,7 +121,7 @@ func TestLanguage(t *testing.T) {
 				output = string(result)
 			} // for
 
-			verify(t, output, failed)
+			verify(t, output, failed, itor.name == "typescript")
 		})
 	} // for
 }
@@ -108,7 +137,7 @@ func TestUnity(t *testing.T) {
 	} // if
 
 	root := language(t)
-	failed := loadFailure(t)
+	failed := loadFailure(t, "csharp")
 	project := filepath.Join(root, "unity")
 	resource := filepath.Join(project, "Assets", "Resources")
 	install(t, filepath.Join("Language", "unity"), project)
@@ -129,7 +158,7 @@ func TestUnity(t *testing.T) {
 	require.NoError(t, err, string(data))
 	output, ok := strings.CutSuffix(string(data), "完成\n")
 	require.True(t, ok, output)
-	verify(t, output, failed)
+	verify(t, output, failed, false)
 }
 
 // language 產生測試的表格並輸出, 回傳所在的目錄
@@ -146,19 +175,31 @@ func language(t *testing.T) string {
 
 	code, stdout, stderr := run(t, path, root, testcase{Command: []string{"build"}})
 	require.Equal(t, 0, code, stdout+stderr)
-	install(t, filepath.Join("Language", "go"), filepath.Join(root, "go"))
-	install(t, filepath.Join("Language", "csharp"), filepath.Join(root, "csharp"))
+	install(t, filepath.Join("Language", "single"), filepath.Join(root, "single"))
+	code, stdout, stderr = run(t, path, filepath.Join(root, "single"), testcase{Command: []string{"build"}})
+	require.Equal(t, 0, code, stdout+stderr)
+
+	for _, itor := range []string{"go", "csharp", "typescript", "python"} {
+		install(t, filepath.Join("Language", itor), filepath.Join(root, itor))
+	} // for
+
 	return root
 }
 
-// verify 比對小程式的輸出
-func verify(t *testing.T, output string, failed failure) {
+// verify 比對小程式的輸出; near 表示沒有輸出表格 Far, 因為這個語言不能表示其中的長整數
+func verify(t *testing.T, output string, failed failure, near bool) {
 	t.Helper()
 	data, err := os.ReadFile(filepath.Join("Language", "expect.txt"))
 	require.NoError(t, err)
 	actual, message, ok := strings.Cut(output, "---\n")
 	require.True(t, ok, output)
-	require.Equal(t, bits(t, string(data)), actual)
+	expected := bits(t, string(data))
+
+	if near {
+		expected = regexp.MustCompile(`(?m)^Far .*\n`).ReplaceAllString(expected, "")
+	} // if
+
+	require.Equal(t, expected, actual)
 	line := strings.Split(strings.TrimSuffix(message, "\n"), "\n")
 	require.Len(t, line, len(failed.Case)+1)
 	require.Equal(t, "正確的內容\t接受", line[0])
@@ -183,11 +224,24 @@ func ready(t *testing.T, tool string) error {
 
 	_, err := exec.LookPath(tool)
 
+	if err == nil && tool == interpreter() {
+		err = exec.CommandContext(t.Context(), tool, "-c", "import sys; sys.exit(sys.version_info < (3, 11))").Run() // 版本太舊時不能使用
+	} // if
+
 	if err != nil && ci == false {
-		t.Skipf("沒有安裝 %s, 略過這個語言", tool)
+		t.Skipf("沒有安裝 %s, 或版本太舊, 略過這個語言", tool)
 	} // if
 
 	return err
+}
+
+// interpreter 取得 Python 的程式名稱
+func interpreter() string {
+	if runtime.GOOS == "windows" { // Windows 的 python3 可能是開啟商店的捷徑
+		return "python"
+	} // if
+
+	return "python3"
 }
 
 // conflictSheet 產生名稱容易衝突的表格; C# 的欄位不可與表格同名
@@ -228,8 +282,8 @@ func bits(t *testing.T, text string) string {
 	})
 }
 
-// loadFailure 讀取載入失敗的案例
-func loadFailure(t *testing.T) failure {
+// loadFailure 讀取一種語言的載入失敗的案例
+func loadFailure(t *testing.T, language string) failure {
 	t.Helper()
 	data, err := os.ReadFile(filepath.Join("Language", "failed.yaml"))
 	require.NoError(t, err)
@@ -237,6 +291,7 @@ func loadFailure(t *testing.T) failure {
 	decoder := yaml.NewDecoder(strings.NewReader(string(data)))
 	decoder.KnownFields(true)
 	require.NoError(t, decoder.Decode(&result))
+	result.Case = slices.DeleteFunc(result.Case, func(itor failureCase) bool { return itor.Language != "" && itor.Language != language })
 	return result
 }
 

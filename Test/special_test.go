@@ -109,7 +109,43 @@ func TestReadme(t *testing.T) {
 		prepare(t, regexp.MustCompile(`tag: \w+`).ReplaceAllString(itor, "tag: B")) // 範例的表格只有標籤 B
 	} // for
 
+	execute := func(t *testing.T, root string, command ...string) {
+		t.Helper()
+		target := exec.CommandContext(t.Context(), command[0], command[1:]...)
+		target.Dir = root
+		target.Env = append(os.Environ(), dotnet...)
+		output, err := target.CombinedOutput()
+		require.NoError(t, err, string(output))
+	}
+
+	t.Run("typescript", func(t *testing.T) {
+		t.Parallel()
+		require.NoError(t, ready(t, "npm"))
+		code := block("typescript", "import { readFile }")
+		require.Len(t, code, 1)
+		root := prepare(t, "source: [gamedata]\ntag: B\ndata: sheetdata\ntypescript: sheet\n")
+		install(t, filepath.Join("Language", "typescript"), root)
+		require.NoError(t, os.WriteFile(filepath.Join(root, "node.d.ts"), []byte(`declare module "node:fs/promises" {
+    export function readFile(path: string, encoding: "utf8"): Promise<string>;
+}
+`), 0o600))
+		require.NoError(t, os.WriteFile(filepath.Join(root, "use.ts"), []byte(strings.Replace(code[0], `"./sheet/sheeter"`, `"./sheet/sheeter.js"`, 1)), 0o600))
+		execute(t, root, "npm", "ci", "--no-audit", "--no-fund")
+		execute(t, root, "node", "node_modules/new/bin/tsc", "--ignoreConfig", "--strict", "--target", "es2022", "--lib", "es2022,dom",
+			"--module", "nodenext", "--types", "", "--rootDir", ".", "--outDir", "output", "use.ts", "node.d.ts")
+		execute(t, root, "node", "output/use.js")
+	})
+	t.Run("python", func(t *testing.T) {
+		t.Parallel()
+		require.NoError(t, ready(t, interpreter()))
+		code := block("python", "from pathlib")
+		require.Len(t, code, 1)
+		root := prepare(t, "source: [gamedata]\ntag: B\ndata: sheetdata\npython: sheet\n")
+		require.NoError(t, os.WriteFile(filepath.Join(root, "main.py"), []byte(code[0]), 0o600))
+		execute(t, root, interpreter(), "-X", "utf8", "main.py")
+	})
 	t.Run("csharp", func(t *testing.T) {
+		t.Parallel()
 		require.NoError(t, ready(t, "dotnet"))
 		code := block("csharp", "using System;")
 		require.Len(t, code, 1)
@@ -118,12 +154,7 @@ func TestReadme(t *testing.T) {
 		require.NoError(t, os.Remove(filepath.Join(root, "csharp", "Program", "Dump.cs")))
 		require.NoError(t, os.WriteFile(filepath.Join(root, "csharp", "Program", "Program.cs"), []byte(code[0]), 0o600))
 
-		for _, itor := range [][]string{{"build", "csharp/Program", "--nologo", "-v", "q", "-o", "Output", "-p:Nullable=enable"}, {"Output/Program.dll"}} {
-			command := exec.CommandContext(t.Context(), "dotnet", itor...)
-			command.Dir = root
-			command.Env = append(os.Environ(), dotnet...)
-			output, err := command.CombinedOutput()
-			require.NoError(t, err, string(output))
-		} // for
+		execute(t, root, "dotnet", "build", "csharp/Program", "--nologo", "-v", "q", "-o", "Output", "-p:Nullable=enable")
+		execute(t, root, "dotnet", "Output/Program.dll")
 	})
 }

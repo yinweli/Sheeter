@@ -42,7 +42,7 @@ type Code struct {
 }
 
 // Language 可以輸出的語言, 也是設定檔中的名稱
-var Language = []string{"go", "csharp"}
+var Language = []string{"go", "csharp", "typescript", "python"}
 
 const codeName = "code" // 寫在最外層時, go 的另一個名稱
 

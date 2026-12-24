@@ -1,0 +1,8 @@
+rule: 1.1.命令與設定#錯誤
+exit: 1
+stdout: ""
+stderr: |
+  ✗ 1 個錯誤
+
+    gamedata/Card.xlsx › Card › D1   Gain
+      標籤「Ｃ」只能使用英文字母與數字

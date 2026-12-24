@@ -53,8 +53,13 @@ func dump(data *sheeter.Sheeter) {
 		fmt.Println("Word " + text(data.Word.Get(k).ID) + " " + text(data.Word.Get(k).Text))
 	} // for
 
+	for _, k := range data.Near.Keys() {
+		fmt.Println("Near " + text(data.Near.Get(k).ID))
+	} // for
+
 	for _, k := range data.Far.Keys() {
-		fmt.Println("Far " + text(data.Far.Get(k).ID))
+		item := data.Far.Get(k)
+		fmt.Println("Far " + text(item.ID) + " " + text(item.Big) + " " + list(item.BigList))
 	} // for
 }
 

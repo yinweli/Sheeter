@@ -1,0 +1,23 @@
+rule: 1.1.命令與設定#錯誤
+exit: 1
+stdout: ""
+stderr: |
+  ✗ 6 個錯誤
+
+    gamedata/Skill.xlsx › Skill › F1   Level
+      標籤「B,C」只能使用英文字母與數字
+
+    gamedata/Skill.xlsx › Skill › C2   Cost
+      不認得型別「Int」
+
+    gamedata/Skill.xlsx › Skill › E3
+      名稱「冷卻」只能使用英文字母、數字與底線，並以英文字母開頭
+
+    gamedata/Skill.xlsx › Skill › D5   Power
+      「三」不是整數
+
+    gamedata/Skill.xlsx › Skill › E5
+      「四」不是整數
+
+    gamedata/Skill.xlsx › Skill › F6   Level
+      「3000000000」超出 int 的範圍

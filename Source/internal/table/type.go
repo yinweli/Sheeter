@@ -20,7 +20,7 @@ type base struct {
 	name  string                               // 型別名稱
 	key   bool                                 // 是否可以作為索引與引用
 	one   func(cell excel.Cell) (any, error)   // 解析一個值
-	array func(cell []excel.Cell) (any, error) // 解析陣列
+	array func(cell []excel.Cell) (any, error) // 解析陣列; 有錯時結果只有正確的元素, 錯誤以 errors.Join 合併
 }
 
 // list 所有的基本型別
@@ -47,22 +47,28 @@ func define[T any](name string, key bool, parse func(cell excel.Cell) (T, error)
 		},
 		array: func(cell []excel.Cell) (any, error) {
 			result := make([]T, 0, len(cell))
+			issue := []error{}
+			exist := map[string]bool{} // 已經有的錯誤, 內容相同的元素只回報一次
 
 			for _, itor := range cell {
-				if itor.Text == "" {
-					return nil, errors.New("陣列中有空白的元素")
+				err := errors.New("陣列中有空白的元素")
+
+				if itor.Text != "" {
+					var value T
+
+					if value, err = parse(itor); err == nil {
+						result = append(result, value)
+						continue
+					} // if
 				} // if
 
-				value, err := parse(itor)
-
-				if err != nil {
-					return nil, err
+				if exist[err.Error()] == false {
+					exist[err.Error()] = true
+					issue = append(issue, err)
 				} // if
-
-				result = append(result, value)
 			} // for
 
-			return result, nil
+			return result, errors.Join(issue...)
 		},
 	}
 }
@@ -105,7 +111,7 @@ func TypeName() []string {
 	return result
 }
 
-// Parse 解析儲存格, 結果是對應的 Go 型別
+// Parse 解析儲存格, 結果是對應的 Go 型別; 陣列有元素不正確時, 結果只有正確的元素, 錯誤以 errors.Join 合併
 func (this Type) Parse(cell excel.Cell) (value any, err error) {
 	switch cell.Kind {
 	case excel.KindError:
