@@ -26,9 +26,8 @@ type Table struct {
 	Name   string      // 表格名稱, 空字串表示檔名或工作表名稱不正確
 	File   string      // 檔案路徑
 	Sheet  string      // 工作表名稱
-	Broken bool        // 表頭有錯, 沒有檢查資料
 	Unsure bool        // 有索引無法解析, 不能確定缺少哪些索引
-	Column []Column    // 輸出到任何一組的欄位, 第一個是索引
+	Column []Column    // 輸出到任何一組的欄位, 第一個是索引; 表頭有錯的欄位也在內
 	Hidden []Column    // 有標籤但不輸出到任何一組的欄位
 	Record []Record    // 輸出的資料
 	Key    map[any]int // 索引所在的列, 包含其他欄位有錯的資料
@@ -40,7 +39,7 @@ type Column struct {
 	Name  string // 名稱
 	Note  string // 註解
 	Tag   string // 標籤; 只有一組輸出時, 索引欄是空字串
-	Type  Type   // 型別
+	Type  Type   // 型別, 不正確時是零值
 }
 
 // Position 取得名稱列的位置, 供其他套件回報錯誤
@@ -51,7 +50,7 @@ func (this Column) Position(item *Table) report.Issue {
 // Record 一筆資料
 type Record struct {
 	Row   int   // 列號, 從 1 開始
-	Value []any // 與輸出的欄位順序相同, nil 表示內容有錯
+	Value []any // 與輸出的欄位順序相同, nil 表示內容有錯; 陣列有錯時只有正確的元素
 }
 
 // Parse 解析工作表; tag 是各組輸出的標籤; 工作表完全空白時 result 是 nil
@@ -71,11 +70,7 @@ func Parse(file string, sheet excel.Sheet, tag ...string) (result *Table, issue 
 	}
 	parse.name()
 	parse.header()
-
-	if parse.table.Broken == false {
-		parse.record()
-	} // if
-
+	parse.record()
 	return parse.table, parse.issue
 }
 
@@ -166,7 +161,6 @@ func (this *parser) name() {
 
 // header 解析表頭
 func (this *parser) header() {
-	count := len(this.issue)
 	head := [rowData]map[int]excel.Cell{}
 	width := columnKey
 
@@ -208,8 +202,6 @@ func (this *parser) header() {
 			this.add(itor.Top, itor.Left, "不可使用合併儲存格")
 		} // if
 	} // for
-
-	this.table.Broken = len(this.issue) > count
 }
 
 // column 解析一個欄位的表頭
@@ -242,6 +234,7 @@ func (this *parser) column(column int, head [rowData]map[int]excel.Cell, exist m
 	} // if
 
 	tag := ""
+	output := column == columnKey
 
 	if column != columnKey || this.many { // 只有一組輸出時, 不檢查索引欄的標籤
 		var err error
@@ -254,6 +247,8 @@ func (this *parser) column(column int, head [rowData]map[int]excel.Cell, exist m
 		if err != nil {
 			this.add(rowTag, column, err.Error())
 		} // if
+
+		output = output || err != nil || strings.ContainsAny(tag, this.tag) // 標籤有錯時不知道是否輸出, 仍然檢查資料
 	} // if
 
 	kind := Type{}
@@ -267,8 +262,12 @@ func (this *parser) column(column int, head [rowData]map[int]excel.Cell, exist m
 		err = fmt.Errorf("索引的型別只能是 int、long 或 string")
 	} // if
 
-	if err != nil && (kindText != "" || this.covered(rowType, column) == false) {
-		this.add(rowType, column, err.Error())
+	if err != nil {
+		kind = Type{}
+
+		if kindText != "" || this.covered(rowType, column) == false {
+			this.add(rowType, column, err.Error())
+		} // if
 	} // if
 
 	note, noteErr := text(head[rowNote][column])
@@ -277,13 +276,9 @@ func (this *parser) column(column int, head [rowData]map[int]excel.Cell, exist m
 		this.add(rowNote, column, noteErr.Error())
 	} // if
 
-	if err != nil {
-		return // 沒有型別的欄位無法使用
-	} // if
-
 	result := Column{Index: column, Name: name, Note: note, Tag: tag, Type: kind}
 
-	if column == columnKey || strings.ContainsAny(tag, this.tag) {
+	if output {
 		this.table.Column = append(this.table.Column, result)
 	} else {
 		this.table.Hidden = append(this.table.Hidden, result)

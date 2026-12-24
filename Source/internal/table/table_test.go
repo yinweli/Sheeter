@@ -121,17 +121,31 @@ func TestParseHeader(t *testing.T) {
 		}},
 		{"索引欄的標籤列可以合併", merge([][]any{{"標籤"}, {nil, "int"}, {nil, "ID"}}, excel.Range{Top: 1, Left: 1, Bottom: 1, Right: 2}), nil},
 		{"沒有標籤的欄位可以合併", merge([][]any{{nil, nil, nil}, {nil, "int", "筆記"}, {nil, "ID"}}, excel.Range{Top: 2, Left: 3, Bottom: 3, Right: 4}), nil},
-		{"表頭有錯時不檢查資料", sheet("Card", [][]any{{nil, nil, "B"}, {nil, "int", "Int"}, {nil, "ID", "Cost"}, {nil}, {"亂填", "三", "三"}}), []report.Issue{
+		{"型別不正確的欄位不檢查資料", sheet("Card", [][]any{{nil, nil, "B", "B"}, {nil, "int", "Int", "int"}, {nil, "ID", "Cost", "Gain"}, {nil}, {"亂填", "三", "三", "四"}, {nil, 1, "三", "五"}}), []report.Issue{
 			at("C2", "Cost", "不認得型別「Int」"),
+			at("A5", "", "輸出欄只能空白或填 ignore"),
+			at("B5", "ID", "「三」不是整數"),
+			at("D5", "Gain", "「四」不是整數"),
+			at("D6", "Gain", "「五」不是整數"),
+		}},
+		{"索引的型別不正確時仍檢查其他欄位", sheet("Card", [][]any{{nil, nil, "B"}, {nil, "Int", "int"}, {nil, "ID", "Cost"}, {nil}, {nil, "三", "三"}, {nil, nil, "四"}}), []report.Issue{
+			at("B2", "ID", "不認得型別「Int」"),
+			at("C5", "Cost", "「三」不是整數"),
+			at("C6", "Cost", "「四」不是整數"),
+		}},
+		{"名稱與標籤不正確的欄位仍檢查資料", sheet("Card", [][]any{{nil, nil, "B", "Ｂ"}, {nil, "int", "int", "int"}, {nil, "ID", "技能", "Gain"}, {nil}, {nil, 1, "三", "四"}}), []report.Issue{
+			at("D1", "Gain", "標籤「Ｂ」只能使用英文字母與數字"),
+			at("C3", "", "名稱「技能」只能使用英文字母、數字與底線，並以英文字母開頭"),
+			at("C5", "", "「三」不是整數"),
+			at("D5", "Gain", "「四」不是整數"),
 		}},
 	}
 
 	for _, itor := range testcase {
 		t.Run(itor.name, func(t *testing.T) {
-			result, issue := Parse("Card.xlsx", itor.sheet, "B")
+			_, issue := Parse("Card.xlsx", itor.sheet, "B")
 			report.Sort(issue)
 			require.Equal(t, itor.expected, issue)
-			require.Equal(t, len(itor.expected) > 0, result.Broken)
 		})
 	} // for
 }
@@ -171,8 +185,15 @@ func TestParseRecord(t *testing.T) {
 		{"空白列之後的筆記", [][]any{{nil, 101}, {nil, nil, nil, nil, "筆記"}, {}, {nil, "  ", nil, nil, "筆記"}}, nil, nil, map[any]int{int32(101): 5}},
 		{"空白列之後的資料", [][]any{{nil, 101}, {}, {nil, 102, "三"}, {nil, "以下是廢案"}, {"ignore", 104}}, nil, []report.Issue{
 			at("B7", "ID", "前面有空白列，這裡以後的資料不會輸出"),
+			at("C7", "Cost", "「三」不是整數"),
+			at("B8", "ID", "「以下是廢案」不是整數"),
 		}, map[any]int{int32(101): 5, int32(102): 7}},
+		{"空白列之後重複的索引", [][]any{{nil, 101}, {}, {}, {nil, 102}, {}, {nil, 101}}, nil, []report.Issue{
+			at("B8", "ID", "前面有空白列，這裡以後的資料不會輸出"),
+			at("B10", "ID", "索引「101」與第 5 列重複"),
+		}, map[any]int{int32(101): 5, int32(102): 8}},
 		{"空白列之後只有不輸出的欄位", [][]any{{nil, 101}, {}, {nil, nil, nil, 1}}, nil, []report.Issue{
+			at("B7", "ID", "索引不可空白"),
 			at("D7", "Hide", "前面有空白列，這裡以後的資料不會輸出"),
 		}, map[any]int{int32(101): 5}},
 		{"第一列就是空白列", [][]any{{}, {"ignore"}}, nil, []report.Issue{
@@ -206,9 +227,19 @@ func TestParseRecord(t *testing.T) {
 			report.Sort(issue)
 			require.Equal(t, itor.expected, issue)
 			require.Equal(t, itor.key, result.Key)
-			require.False(t, result.Broken)
 		})
 	} // for
+}
+
+// TestParseArray 測試一次回報陣列中所有不正確的元素, 正確的元素仍然可以檢查引用
+func TestParseArray(t *testing.T) {
+	result, issue := Parse("Card.xlsx", sheet("Card", [][]any{{nil, nil, "B"}, {nil, "int", "int[]>Card"}, {nil, "ID", "Next"}, {nil}, {nil, 1, "x,3000000000,,1,x,305,"}}), "B")
+	require.Equal(t, []report.Issue{
+		at("C5", "Next", "「x」不是整數"),
+		at("C5", "Next", "「3000000000」超出 int 的範圍"),
+		at("C5", "Next", "陣列中有空白的元素"),
+	}, issue)
+	require.Equal(t, []report.Issue{at("C5", "Next", "找不到「305」，表格 Card 沒有這個索引")}, Check([]*Table{result}, true))
 }
 
 func TestParseTextIndex(t *testing.T) {

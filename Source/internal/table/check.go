@@ -83,7 +83,7 @@ func checkType(item *Table, column Column, exist map[string][]*Table, complete b
 			message = fmt.Sprintf("找不到表格「%s」", name)
 		} // if
 
-	case len(target) > 1 || target[0].Broken: // 已經回報過其他錯誤
+	case len(target) > 1 || target[0].Column[0].Type == (Type{}): // 已經回報過其他錯誤
 
 	case target[0].Column[0].Type.Name != column.Type.Name:
 		message = fmt.Sprintf("表格 %s 的索引是 %s，不能用 %s 引用", name, target[0].Column[0].Type.Name, column.Type.Name)

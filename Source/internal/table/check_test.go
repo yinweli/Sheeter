@@ -88,9 +88,16 @@ func TestCheckReferenceHidden(t *testing.T) {
 // TestCheckChain 測試一個錯誤不會引出一連串錯誤
 func TestCheckChain(t *testing.T) {
 	card := parse(t, "Card.xlsx", "int", "int>Skill", []any{nil, 1, 305}, []any{nil, 2, 311})
-	broken, issue := Parse("Skill.xlsx", sheet("Skill", [][]any{{nil, nil, "B"}, {nil, "int", "Int"}, {nil, "ID", "Cost"}}), "B")
-	require.NotEmpty(t, issue)
+
+	// 索引的型別有錯時, 不知道有哪些索引
+	broken, issue := Parse("Skill.xlsx", sheet("Skill", [][]any{{nil, nil, "B"}, {nil, "Int", "int"}, {nil, "ID", "Cost"}, {nil}, {nil, 311}}), "B")
+	require.Len(t, issue, 1)
 	require.Empty(t, Check([]*Table{card, broken}, true))
+
+	// 其他欄位的表頭有錯時, 索引仍然可以引用
+	broken, issue = Parse("Skill.xlsx", sheet("Skill", [][]any{{nil, nil, "B"}, {nil, "int", "Int"}, {nil, "ID", "Cost"}, {nil}, {nil, 311}}), "B")
+	require.Len(t, issue, 1)
+	require.Len(t, Check([]*Table{card, broken}, true), 1)
 	require.Empty(t, Check([]*Table{card}, false)) // 有檔案無法讀取時, 不知道缺少哪些表格
 
 	// 其他欄位有錯時, 索引仍然可以引用
@@ -101,7 +108,7 @@ func TestCheckChain(t *testing.T) {
 	// 有索引無法解析時, 不知道缺少哪些索引
 	for _, itor := range [][][]any{{{nil, "311x"}}, {{nil, nil, 1}}, {{nil, 0}}, {{nil, 1}, {}, {nil, "31l"}}} {
 		half, issue = Parse("Skill.xlsx", sheet("Skill", append([][]any{{nil, nil, "B"}, {nil, "int", "int"}, {nil, "ID", "Cost"}, {nil}}, itor...)), "B")
-		require.Len(t, issue, 1)
+		require.NotEmpty(t, issue)
 		require.Empty(t, Check([]*Table{card, half}, true))
 	} // for
 

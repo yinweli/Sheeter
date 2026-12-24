@@ -1,0 +1,7 @@
+- sheet: Guest
+  row:
+    - ["", "", B]
+    - ["", Int, string]
+    - ["", ID, Name]
+    - ["", 編號, 名稱]
+    - ["", 1, 熟客]
